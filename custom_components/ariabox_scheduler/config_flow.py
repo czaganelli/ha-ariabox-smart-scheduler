@@ -1,0 +1,63 @@
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.helpers import selector as s
+from . import DOMAIN
+
+def number(lo,hi,step=1):
+    return s.NumberSelector(s.NumberSelectorConfig(min=lo,max=hi,step=step,mode=s.NumberSelectorMode.BOX))
+def entity(domain,multiple=False):
+    return s.EntitySelector(s.EntitySelectorConfig(domain=domain,multiple=multiple))
+def schema(fields,data):
+    return vol.Schema({vol.Required(k,default=data.get(k,d)):v for k,d,v in fields})
+GENERAL=[('enabled',False,bool),('winter',20,number(10,30,.5)),('summer',26,number(10,30,.5)),('winter_month',10,number(1,12)),('winter_day',15,number(1,31)),('summer_month',4,number(1,12)),('summer_day',15,number(1,31)),('delta',.5,number(0,5,.5)),('lock',True,bool),('lock_delay',30,number(0,600)),('start_gap',60,number(30,600)),('min_off',600,number(0,3600)),('fv',False,bool),('export_positive',True,bool),('power_kw',False,bool),('reserve',5,number(0,500)),('surplus_step',10,number(1,500)),('max_offset',2,number(0,5,.5))]
+class Flow(config_entries.ConfigFlow,domain=DOMAIN):
+    VERSION=1
+    async def async_step_user(self,user_input=None):
+        if self._async_current_entries(): return self.async_abort(reason='single_instance_allowed')
+        if user_input is not None:return self.async_create_entry(title='Ariabox Smart Scheduler',data={})
+        return self.async_show_form(step_id='user',data_schema=vol.Schema({}))
+    @staticmethod
+    def async_get_options_flow(config_entry):return Options()
+class Options(config_entries.OptionsFlow):
+    async def async_step_init(self,user_input=None):
+        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','delete_group'])
+    def save(self,**changes):return self.async_create_entry(title='',data={**self.config_entry.options,**changes})
+    async def async_step_general(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            import datetime
+            try:
+                a=datetime.date(2001,int(user_input['winter_month']),int(user_input['winter_day']))
+                b=datetime.date(2001,int(user_input['summer_month']),int(user_input['summer_day']))
+                if a==b:raise ValueError()
+            except ValueError:errors['base']='invalid_dates'
+            if not errors:return self.save(**user_input)
+        return self.async_show_form(step_id='general',data_schema=schema(GENERAL,user_input or self.config_entry.options),errors=errors)
+    async def async_step_sources(self,user_input=None):
+        keys={'closure':'calendar','power':'sensor','block':'input_boolean'}
+        if user_input is not None:return self.save(**{k:user_input.get(k,'') for k in keys})
+        old=self.config_entry.options
+        return self.async_show_form(step_id='sources',data_schema=vol.Schema({(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k)):entity(v) for k,v in keys.items()}))
+    async def async_step_group(self,user_input=None):
+        groups=self.config_entry.options.get('groups',{})
+        if user_input is not None:
+            self.name=user_input['name'].strip()
+            if self.name:return await self.async_step_members()
+        return self.async_show_form(step_id='group',data_schema=vol.Schema({vol.Required('name'):str}))
+    async def async_step_members(self,user_input=None):
+        groups=dict(self.config_entry.options.get('groups',{}));old=groups.get(self.name,{})
+        errors={}
+        if user_input is not None:
+            if not user_input['units']:errors['base']='empty_group'
+            elif any(set(user_input['units']) & set(g['units']) for n,g in groups.items() if n!=self.name):errors['base']='duplicate_unit'
+            else:
+                groups[self.name]=user_input
+                return self.save(groups=groups)
+        fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),entity('climate',True)),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('priority',old.get('priority',1),number(1,100))]
+        return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=d) if d!='' else vol.Required(k)):v for k,d,v in fields}),errors=errors)
+    async def async_step_delete_group(self,user_input=None):
+        groups=dict(self.config_entry.options.get('groups',{}))
+        if not groups:return self.async_abort(reason='no_groups')
+        if user_input is not None:
+            groups.pop(user_input['name'],None);return self.save(groups=groups)
+        return self.async_show_form(step_id='delete_group',data_schema=vol.Schema({vol.Required('name'):vol.In(list(groups))}))

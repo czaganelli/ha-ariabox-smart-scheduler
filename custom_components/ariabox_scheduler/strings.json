@@ -1,0 +1,89 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ariabox Smart Scheduler",
+        "description": "Crea lo scheduler disabilitato. Configura tramite Opzioni."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Scheduler già installato"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurazione",
+        "menu_options": {
+          "general": "Generale e fotovoltaico",
+          "sources": "Calendario chiusure e sensori",
+          "group": "Crea o modifica gruppo",
+          "delete_group": "Elimina gruppo"
+        }
+      },
+      "general": {
+        "title": "Generale",
+        "data": {
+          "enabled": "Abilita comandi automatici",
+          "winter": "Temperatura inverno",
+          "summer": "Temperatura estate",
+          "winter_month": "Mese inizio inverno",
+          "winter_day": "Giorno inizio inverno",
+          "summer_month": "Mese inizio estate",
+          "summer_day": "Giorno inizio estate",
+          "delta": "Isteresi avvio °C",
+          "lock": "Protezione setpoint",
+          "lock_delay": "Ritardo ripristino secondi",
+          "start_gap": "Intervallo avvii secondi",
+          "min_off": "Attesa minima OFF secondi",
+          "fv": "Eco FV",
+          "export_positive": "Immissione positiva",
+          "power_kw": "Sensore in kW (altrimenti W)",
+          "reserve": "Riserva kW",
+          "surplus_step": "Surplus aggiuntivo per incremento kW",
+          "max_offset": "Compensazione massima °C"
+        }
+      },
+      "sources": {
+        "title": "Sorgenti",
+        "data": {
+          "closure": "Calendario chiusure",
+          "power": "Potenza scambio rete",
+          "block": "Blocco energetico (ON = blocco)"
+        }
+      },
+      "group": {
+        "title": "Gruppo",
+        "data": {
+          "name": "Nome gruppo (uguale per modificarlo)"
+        }
+      },
+      "members": {
+        "title": "Associa Ariabox",
+        "data": {
+          "calendar": "Calendario lavorativo",
+          "units": "Entità climate",
+          "inherit": "Eredita temperature generali",
+          "winter": "Inverno",
+          "summer": "Estate",
+          "eco": "Eco FV abilitato",
+          "priority": "Priorità (1 = prima)"
+        }
+      },
+      "delete_group": {
+        "title": "Elimina gruppo",
+        "data": {
+          "name": "Gruppo"
+        }
+      }
+    },
+    "error": {
+      "invalid_dates": "Date non valide o coincidenti",
+      "duplicate_unit": "Una macchina appartiene già a un altro gruppo",
+      "empty_group": "Seleziona almeno una macchina"
+    },
+    "abort": {
+      "no_groups": "Nessun gruppo"
+    }
+  }
+}
