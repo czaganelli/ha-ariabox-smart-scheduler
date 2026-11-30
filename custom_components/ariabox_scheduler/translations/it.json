@@ -17,8 +17,9 @@
         "menu_options": {
           "general": "Generale e fotovoltaico",
           "sources": "Calendario chiusure e sensori",
-          "group": "Crea o modifica gruppo",
-          "delete_group": "Elimina gruppo"
+          "group": "Crea nuovo gruppo",
+          "delete_group": "Elimina gruppo esistente",
+          "edit_group": "Modifica gruppo esistente"
         }
       },
       "general": {
@@ -53,9 +54,10 @@
         }
       },
       "group": {
-        "title": "Gruppo",
+        "title": "Crea nuovo gruppo",
+        "description": "Gruppi già presenti:\n\n{groups}",
         "data": {
-          "name": "Nome gruppo (uguale per modificarlo)"
+          "name": "Nome nuovo gruppo"
         }
       },
       "members": {
@@ -68,19 +70,29 @@
           "summer": "Estate",
           "eco": "Eco FV abilitato",
           "priority": "Priorità (1 = prima)"
-        }
+        },
+        "description": "Configurazione del gruppo: {name}"
       },
       "delete_group": {
         "title": "Elimina gruppo",
         "data": {
           "name": "Gruppo"
         }
+      },
+      "edit_group": {
+        "title": "Modifica gruppo esistente",
+        "description": "Gruppi già presenti:\n\n{groups}",
+        "data": {
+          "name": "Seleziona gruppo"
+        }
       }
     },
     "error": {
       "invalid_dates": "Date non valide o coincidenti",
       "duplicate_unit": "Una macchina appartiene già a un altro gruppo",
-      "empty_group": "Seleziona almeno una macchina"
+      "empty_group": "Seleziona almeno una macchina",
+      "empty_name": "Inserisci un nome",
+      "duplicate_name": "Esiste già un gruppo con questo nome"
     },
     "abort": {
       "no_groups": "Nessun gruppo"

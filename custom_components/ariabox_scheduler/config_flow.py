@@ -20,7 +20,7 @@ class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     def async_get_options_flow(config_entry):return Options()
 class Options(config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
-        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','delete_group'])
+        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','edit_group','delete_group'])
     def save(self,**changes):return self.async_create_entry(title='',data={**self.config_entry.options,**changes})
     async def async_step_general(self,user_input=None):
         errors={}
@@ -38,12 +38,26 @@ class Options(config_entries.OptionsFlow):
         if user_input is not None:return self.save(**{k:user_input.get(k,'') for k in keys})
         old=self.config_entry.options
         return self.async_show_form(step_id='sources',data_schema=vol.Schema({(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k)):entity(v) for k,v in keys.items()}))
+    def group_summary(self,groups):
+        return "\n".join(f"- {name}: {g.get('calendar','—')} · {len(g.get('units',[]))} Ariabox" for name,g in sorted(groups.items())) or "Nessun gruppo creato."
+    def group_selector(self,groups):
+        return s.SelectSelector(s.SelectSelectorConfig(options=[s.SelectOptionDict(value=name,label=f"{name} — {g.get('calendar','—')} ({len(g.get('units',[]))} Ariabox)") for name,g in sorted(groups.items())],mode=s.SelectSelectorMode.DROPDOWN))
     async def async_step_group(self,user_input=None):
         groups=self.config_entry.options.get('groups',{})
+        errors={}
         if user_input is not None:
             self.name=user_input['name'].strip()
-            if self.name:return await self.async_step_members()
-        return self.async_show_form(step_id='group',data_schema=vol.Schema({vol.Required('name'):str}))
+            if not self.name:errors['name']='empty_name'
+            elif any(self.name.casefold()==n.casefold() for n in groups):errors['name']='duplicate_name'
+            else:return await self.async_step_members()
+        return self.async_show_form(step_id='group',data_schema=vol.Schema({vol.Required('name',default=(user_input or {}).get('name','')):str}),errors=errors,description_placeholders={'groups':self.group_summary(groups)})
+    async def async_step_edit_group(self,user_input=None):
+        groups=self.config_entry.options.get('groups',{})
+        if not groups:return self.async_abort(reason='no_groups')
+        if user_input is not None and user_input['name'] in groups:
+            self.name=user_input['name']
+            return await self.async_step_members()
+        return self.async_show_form(step_id='edit_group',data_schema=vol.Schema({vol.Required('name'):self.group_selector(groups)}),description_placeholders={'groups':self.group_summary(groups)})
     async def async_step_members(self,user_input=None):
         groups=dict(self.config_entry.options.get('groups',{}));old=groups.get(self.name,{})
         errors={}
@@ -54,10 +68,10 @@ class Options(config_entries.OptionsFlow):
                 groups[self.name]=user_input
                 return self.save(groups=groups)
         fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),entity('climate',True)),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('priority',old.get('priority',1),number(1,100))]
-        return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=d) if d!='' else vol.Required(k)):v for k,d,v in fields}),errors=errors)
+        return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=d) if d!='' else vol.Required(k)):v for k,d,v in fields}),errors=errors,description_placeholders={'name':self.name})
     async def async_step_delete_group(self,user_input=None):
         groups=dict(self.config_entry.options.get('groups',{}))
         if not groups:return self.async_abort(reason='no_groups')
         if user_input is not None:
             groups.pop(user_input['name'],None);return self.save(groups=groups)
-        return self.async_show_form(step_id='delete_group',data_schema=vol.Schema({vol.Required('name'):vol.In(list(groups))}))
+        return self.async_show_form(step_id='delete_group',data_schema=vol.Schema({vol.Required('name'):self.group_selector(groups)}))
