@@ -64,14 +64,14 @@
         "title": "Associa Ariabox",
         "data": {
           "calendar": "Calendario lavorativo",
-          "units": "Entità climate",
+          "units": "Entità climate disponibili",
           "inherit": "Eredita temperature generali",
           "winter": "Inverno",
           "summer": "Estate",
           "eco": "Eco FV abilitato",
           "priority": "Priorità (1 = prima)"
         },
-        "description": "Configurazione del gruppo: {name}"
+        "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili."
       },
       "delete_group": {
         "title": "Elimina gruppo",
