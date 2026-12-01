@@ -13,3 +13,6 @@ Limiti: prototipo non provato su HA reale. Nessun pannello laterale, anticipo, f
 
 ## v0.1.1
 Creazione e modifica separate, elenco gruppi esistenti, selezione con calendario e numero di macchine, controllo nomi duplicati. Configurazioni precedenti mantenute.
+
+## v0.1.2
+Elenco sempre espanso dei componenti dei gruppi in creazione e modifica. Le entità assegnate ad altri gruppi sono escluse dal selettore. Per spostare una macchina, rimuoverla prima dal gruppo originale. Nessun cambiamento ai dati salvati. Test su HA reale non eseguiti.

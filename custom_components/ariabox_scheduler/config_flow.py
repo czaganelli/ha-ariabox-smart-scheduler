@@ -39,7 +39,16 @@ class Options(config_entries.OptionsFlow):
         old=self.config_entry.options
         return self.async_show_form(step_id='sources',data_schema=vol.Schema({(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k)):entity(v) for k,v in keys.items()}))
     def group_summary(self,groups):
-        return "\n".join(f"- {name}: {g.get('calendar','—')} · {len(g.get('units',[]))} Ariabox" for name,g in sorted(groups.items())) or "Nessun gruppo creato."
+        lines=[]
+        for name,g in sorted(groups.items()):
+            units=g.get('units',[])
+            lines.append(f"**{name}** — {g.get('calendar','—')} ({len(units)} Ariabox)")
+            for unit in units:
+                state=self.hass.states.get(unit)
+                label=state.name if state else unit
+                lines.append(f"- {label} (`{unit}`)" if label!=unit else f"- `{unit}`")
+            lines.append("")
+        return "\n".join(lines) or "Nessun gruppo creato."
     def group_selector(self,groups):
         return s.SelectSelector(s.SelectSelectorConfig(options=[s.SelectOptionDict(value=name,label=f"{name} — {g.get('calendar','—')} ({len(g.get('units',[]))} Ariabox)") for name,g in sorted(groups.items())],mode=s.SelectSelectorMode.DROPDOWN))
     async def async_step_group(self,user_input=None):
@@ -67,8 +76,10 @@ class Options(config_entries.OptionsFlow):
             else:
                 groups[self.name]=user_input
                 return self.save(groups=groups)
-        fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),entity('climate',True)),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('priority',old.get('priority',1),number(1,100))]
-        return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=d) if d!='' else vol.Required(k)):v for k,d,v in fields}),errors=errors,description_placeholders={'name':self.name})
+        assigned=sorted({u for n,g in groups.items() if n!=self.name for u in g.get('units',[])})
+        unit_selector=s.EntitySelector(s.EntitySelectorConfig(domain='climate',multiple=True,exclude_entities=assigned))
+        fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),unit_selector),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('priority',old.get('priority',1),number(1,100))]
+        return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=(user_input or {}).get(k,d)) if d!='' or k in (user_input or {}) else vol.Required(k)):v for k,d,v in fields}),errors=errors,description_placeholders={'name':self.name,'groups':self.group_summary(groups)})
     async def async_step_delete_group(self,user_input=None):
         groups=dict(self.config_entry.options.get('groups',{}))
         if not groups:return self.async_abort(reason='no_groups')
