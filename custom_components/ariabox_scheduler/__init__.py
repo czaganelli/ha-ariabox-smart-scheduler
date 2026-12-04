@@ -72,8 +72,8 @@ class Engine:
             weight=1/(1+age)
             if outdoor is not None and a[3] is not None:weight/=1+abs(outdoor-a[3])/5
             rates.append((rate,weight))
-        estimate=gap/(sum(r*w for r,w in rates)/sum(w for r,w in rates)) if len(rates)>=6 else o.get('fallback_advance',60)
-        return min(o.get('max_advance',180),estimate+o.get('advance_margin',10))
+        estimate=gap/(sum(r*w for r,w in rates)/sum(w for r,w in rates)) if len(rates)>=6 else o.get('fallback_advance',120)
+        return min(o.get('max_advance',360),estimate+o.get('advance_margin',20))
     def state(self,e):return self.h.states.get(e) if e else None
     def val(self,e):
         s=self.state(e);return s.state if s else None
@@ -91,7 +91,7 @@ class Engine:
     async def run(self):
         import time
         o=self.entry.options;t=time.monotonic()
-        if not o.get('enabled',False):return
+        if not o.get('enabled',False) and not o.get('monitor_only',True):return
         now=dt_util.now();date=(now.month,now.day);w=(int(o.get('winter_month',10)),int(o.get('winter_day',15)));s=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
         winter=(date>=w or date<s) if w>s else w<=date<s
         mode='heat' if winter else 'cool'
@@ -121,7 +121,7 @@ class Engine:
                 self.last_sample[key]=t
                 samples=self.history.setdefault(key,[])
                 samples.append([now.timestamp(),avg,mode if all_mode else 'off' if not running else 'mixed',outdoor])
-                cutoff=now.timestamp()-86400*o.get('learning_days',30)
+                cutoff=now.timestamp()-86400*o.get('learning_days',10)
                 self.history[key]=[x for x in samples if x[0]>=cutoff]
                 self.store.async_delay_save(lambda:self.history,10)
             if running:self.group_on.setdefault(key,t);self.group_off.pop(key,None)
@@ -129,12 +129,21 @@ class Engine:
             base=float((o if g.get('inherit',True) else g).get('winter' if winter else 'summer',20 if winter else 26))
             active=self.val(g['calendar'])=='on'
             advance=False
+            next_start=None
+            minutes=None
             if not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and self.val(g['calendar'])=='off':
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
+                    minutes=self.advance(key,mode,avg,base,outdoor,o,now)
                     advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
                     if advance:self.preheat[key]=next_start.isoformat()
             if active or closed or hard_block:self.preheat.pop(key,None)
+            if o.get('monitor_only',True):
+                from homeassistant.util import slugify
+                entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'
+                predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
+                self.h.states.async_set(entity_id,predicted.isoformat() if predicted else 'unknown',{'friendly_name':f'Ariabox {key} prossima accensione','device_class':'timestamp','anticipo_minuti':round(minutes,1) if minutes is not None else None,'temperatura_media':avg,'temperatura_esterna':outdoor,'temperatura_obiettivo':base,'inizio_lavoro':next_start.isoformat() if next_start else None,'campioni':len(self.history.get(key,[])),'modalita':'simulazione','chiusura':closed})
+                continue
             protection=closed and all(not e or self.val(e) in ('on','off') for e in (closure,holiday)) and winter and g.get('vacation_protection',False) and not hard_block
             want=False;target=base
             if protection:
