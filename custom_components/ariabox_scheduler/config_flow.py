@@ -9,7 +9,7 @@ def entity(domain,multiple=False):
     return s.EntitySelector(s.EntitySelectorConfig(domain=domain,multiple=multiple))
 def schema(fields,data):
     return vol.Schema({vol.Required(k,default=data.get(k,d)):v for k,d,v in fields})
-GENERAL=[('enabled',False,bool),('winter',20,number(10,30,.5)),('summer',26,number(10,30,.5)),('winter_month',10,number(1,12)),('winter_day',15,number(1,31)),('summer_month',4,number(1,12)),('summer_day',15,number(1,31)),('delta',.5,number(0,5,.5)),('lock',True,bool),('lock_delay',30,number(0,600)),('start_gap',60,number(30,600)),('min_off',600,number(0,3600)),('fv',False,bool),('export_positive',True,bool),('power_kw',False,bool),('reserve',5,number(0,500)),('surplus_step',10,number(1,500)),('max_offset',2,number(0,5,.5))]
+GENERAL=[('enabled',False,bool),('winter',20,number(10,30,.5)),('summer',26,number(10,30,.5)),('winter_month',10,number(1,12)),('winter_day',15,number(1,31)),('summer_month',4,number(1,12)),('summer_day',15,number(1,31)),('delta',.5,number(0,5,.5)),('lock',True,bool),('lock_delay',30,number(0,600)),('adaptive',True,bool),('learning_days',30,number(7,90)),('max_advance',180,number(30,360)),('fallback_advance',60,number(0,360)),('advance_margin',10,number(0,30)),('min_on',900,number(0,3600)),('min_off',600,number(0,3600)),('fv',False,bool),('export_positive',True,bool),('power_kw',False,bool),('reserve',5,number(0,500)),('surplus_step',10,number(1,500)),('max_offset',2,number(0,5,.5))]
 class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     VERSION=1
     async def async_step_user(self,user_input=None):
@@ -34,7 +34,7 @@ class Options(config_entries.OptionsFlow):
             if not errors:return self.save(**user_input)
         return self.async_show_form(step_id='general',data_schema=schema(GENERAL,user_input or self.config_entry.options),errors=errors)
     async def async_step_sources(self,user_input=None):
-        keys={'closure':'calendar','power':'sensor','block':'input_boolean'}
+        keys={'closure':'calendar','holiday':'calendar','outdoor':'sensor','power':'sensor','block':'input_boolean'}
         if user_input is not None:return self.save(**{k:user_input.get(k,'') for k in keys})
         old=self.config_entry.options
         return self.async_show_form(step_id='sources',data_schema=vol.Schema({(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k)):entity(v) for k,v in keys.items()}))
@@ -78,7 +78,7 @@ class Options(config_entries.OptionsFlow):
                 return self.save(groups=groups)
         assigned=sorted({u for n,g in groups.items() if n!=self.name for u in g.get('units',[])})
         unit_selector=s.EntitySelector(s.EntitySelectorConfig(domain='climate',multiple=True,exclude_entities=assigned))
-        fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),unit_selector),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('priority',old.get('priority',1),number(1,100))]
+        fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),unit_selector),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('priority',old.get('priority',1),number(1,100)),('start_gap',old.get('start_gap',0),number(0,60)),('vacation_protection',old.get('vacation_protection',False),bool),('vacation_temp',old.get('vacation_temp',10),number(5,15,.5)),('vacation_hysteresis',old.get('vacation_hysteresis',1),number(.5,2,.5))]
         return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=(user_input or {}).get(k,d)) if d!='' or k in (user_input or {}) else vol.Required(k)):v for k,d,v in fields}),errors=errors,description_placeholders={'name':self.name,'groups':self.group_summary(groups)})
     async def async_step_delete_group(self,user_input=None):
         groups=dict(self.config_entry.options.get('groups',{}))
