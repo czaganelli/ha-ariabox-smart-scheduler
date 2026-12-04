@@ -42,7 +42,13 @@
           "power_kw": "Sensore in kW (altrimenti W)",
           "reserve": "Riserva kW",
           "surplus_step": "Surplus aggiuntivo per incremento kW",
-          "max_offset": "Compensazione massima °C"
+          "max_offset": "Compensazione massima °C",
+          "adaptive": "Adaptive Start",
+          "learning_days": "Giorni di apprendimento",
+          "max_advance": "Anticipo massimo (min)",
+          "fallback_advance": "Anticipo di riserva (min)",
+          "advance_margin": "Margine (min)",
+          "min_on": "Tempo minimo ON (s)"
         }
       },
       "sources": {
@@ -50,7 +56,9 @@
         "data": {
           "closure": "Calendario chiusure",
           "power": "Potenza scambio rete",
-          "block": "Blocco energetico (ON = blocco)"
+          "block": "Blocco energetico (ON = blocco)",
+          "holiday": "Calendario festività",
+          "outdoor": "Temperatura esterna"
         }
       },
       "group": {
@@ -69,7 +77,11 @@
           "winter": "Inverno",
           "summer": "Estate",
           "eco": "Eco FV abilitato",
-          "priority": "Priorità (1 = prima)"
+          "priority": "Priorità (1 = prima)",
+          "start_gap": "Ritardo fra comandi (s)",
+          "vacation_protection": "Protezione vacanze",
+          "vacation_temp": "Temperatura mantenimento",
+          "vacation_hysteresis": "Isteresi ± °C"
         },
         "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili."
       },
