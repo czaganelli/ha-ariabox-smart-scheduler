@@ -22,16 +22,20 @@ async def async_unload_entry(hass,entry):
     engine.stopped=True
     async with engine.lock:
         await engine.store.async_save(engine.history)
+        await engine.sim_store.async_save(engine.sim_history)
     return True
 class Engine:
     def __init__(self,hass,entry):
         self.h=hass;self.entry=entry;self.lock=asyncio.Lock();self.stopped=False
         self.off={};self.last_start=0;self.mismatch={};self.offset={};self.last_eco=0;self.high_since=None;self.low_since=None;self.last_level=None
         self.store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
+        self.sim_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.simulation")
+        self.sim_history={}
         self.history={};self.last_sample={};self.group_on={};self.group_off={}
         self.events={};self.event_checked={};self.preheat={}
     async def load(self):
         self.history=await self.store.async_load() or {}
+        self.sim_history=await self.sim_store.async_load() or {}
     def temperature(self,e):
         try:
             v=float(self.state(e).attributes['current_temperature'])
@@ -78,6 +82,7 @@ class Engine:
     def val(self,e):
         s=self.state(e);return s.state if s else None
     async def call(self,e,service,**kw):
+        if self.entry.options.get('monitor_only',True) or not self.entry.options.get('enabled',False):return False
         try:
             await self.h.services.async_call('climate',service,{'entity_id':e,**kw},blocking=True)
             return True
@@ -143,6 +148,13 @@ class Engine:
                 entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'
                 predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
                 self.h.states.async_set(entity_id,predicted.isoformat() if predicted else 'unknown',{'friendly_name':f'Ariabox {key} prossima accensione','device_class':'timestamp','anticipo_minuti':round(minutes,1) if minutes is not None else None,'temperatura_media':avg,'temperatura_esterna':outdoor,'temperatura_obiettivo':base,'inizio_lavoro':next_start.isoformat() if next_start else None,'campioni':len(self.history.get(key,[])),'modalita':'simulazione','chiusura':closed})
+                records=self.sim_history.setdefault(key,[])
+                if advance and next_start and minutes is not None and ready and len(valid)==len(units) and not any(r['inizio_lavoro']==next_start.isoformat() for r in records):
+                    records.append({'accensione_simulata':now.isoformat(),'inizio_lavoro':next_start.isoformat(),'anticipo_minuti':round((next_start-now).total_seconds()/60,1),'temperatura_media':avg,'temperatura_esterna':outdoor,'temperatura_obiettivo':base})
+                    del records[:-90]
+                    self.sim_store.async_delay_save(lambda:self.sim_history,5)
+                last=records[-1] if records else {}
+                self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_ultima_accensione_simulata',last.get('accensione_simulata','unknown'),{'friendly_name':f'Ariabox {key} ultima accensione simulata','device_class':'timestamp',**last,'storico':records[-30:]})
                 continue
             protection=closed and all(not e or self.val(e) in ('on','off') for e in (closure,holiday)) and winter and g.get('vacation_protection',False) and not hard_block
             want=False;target=base
