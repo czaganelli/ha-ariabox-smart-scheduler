@@ -1,0 +1,86 @@
+type: vertical-stack
+cards:
+  - type: markdown
+    content: >-
+      ## Montaggio
+
+      {% set e = 'sensor.ariabox_scheduler_montaggio_prossima_accensione' %}
+
+      **Prossima accensione:** {{ as_local(as_datetime(states(e))).strftime('%d/%m %H:%M') if has_value(e) else 'Non disponibile' }}
+
+      Ambiente: {{ state_attr(e, 'temperatura_media') }} °C · Obiettivo: {{ state_attr(e, 'temperatura_obiettivo') }} °C
+
+      Anticipo: {{ state_attr(e, 'anticipo_minuti') }} min · Campioni: {{ state_attr(e, 'campioni') }}
+
+      {% set s = 'sensor.ariabox_scheduler_montaggio_ultima_accensione_simulata' %}
+
+      **Ultima simulazione:** {{ as_local(as_datetime(states(s))).strftime('%d/%m %H:%M') if has_value(s) else 'Nessuna' }}
+
+      {% for r in (state_attr(s, 'storico') or [])[-7:] | reverse %}
+
+      - {{ as_local(as_datetime(r.accensione_simulata)).strftime('%d/%m %H:%M') }} → {{ as_local(as_datetime(r.inizio_lavoro)).strftime('%H:%M') }} ({{ r.anticipo_minuti }} min)
+
+      {% endfor %}
+  - type: markdown
+    content: >-
+      ## Saldatore
+
+      {% set e = 'sensor.ariabox_scheduler_saldatore_prossima_accensione' %}
+
+      **Prossima accensione:** {{ as_local(as_datetime(states(e))).strftime('%d/%m %H:%M') if has_value(e) else 'Non disponibile' }}
+
+      Ambiente: {{ state_attr(e, 'temperatura_media') }} °C · Obiettivo: {{ state_attr(e, 'temperatura_obiettivo') }} °C
+
+      Anticipo: {{ state_attr(e, 'anticipo_minuti') }} min · Campioni: {{ state_attr(e, 'campioni') }}
+
+      {% set s = 'sensor.ariabox_scheduler_saldatore_ultima_accensione_simulata' %}
+
+      **Ultima simulazione:** {{ as_local(as_datetime(states(s))).strftime('%d/%m %H:%M') if has_value(s) else 'Nessuna' }}
+
+      {% for r in (state_attr(s, 'storico') or [])[-7:] | reverse %}
+
+      - {{ as_local(as_datetime(r.accensione_simulata)).strftime('%d/%m %H:%M') }} → {{ as_local(as_datetime(r.inizio_lavoro)).strftime('%H:%M') }} ({{ r.anticipo_minuti }} min)
+
+      {% endfor %}
+  - type: markdown
+    content: >-
+      ## Officina
+
+      {% set e = 'sensor.ariabox_scheduler_officina_prossima_accensione' %}
+
+      **Prossima accensione:** {{ as_local(as_datetime(states(e))).strftime('%d/%m %H:%M') if has_value(e) else 'Non disponibile' }}
+
+      Ambiente: {{ state_attr(e, 'temperatura_media') }} °C · Obiettivo: {{ state_attr(e, 'temperatura_obiettivo') }} °C
+
+      Anticipo: {{ state_attr(e, 'anticipo_minuti') }} min · Campioni: {{ state_attr(e, 'campioni') }}
+
+      {% set s = 'sensor.ariabox_scheduler_officina_ultima_accensione_simulata' %}
+
+      **Ultima simulazione:** {{ as_local(as_datetime(states(s))).strftime('%d/%m %H:%M') if has_value(s) else 'Nessuna' }}
+
+      {% for r in (state_attr(s, 'storico') or [])[-7:] | reverse %}
+
+      - {{ as_local(as_datetime(r.accensione_simulata)).strftime('%d/%m %H:%M') }} → {{ as_local(as_datetime(r.inizio_lavoro)).strftime('%H:%M') }} ({{ r.anticipo_minuti }} min)
+
+      {% endfor %}
+  - type: markdown
+    content: >-
+      ## Magazzino
+
+      {% set e = 'sensor.ariabox_scheduler_magazzino_prossima_accensione' %}
+
+      **Prossima accensione:** {{ as_local(as_datetime(states(e))).strftime('%d/%m %H:%M') if has_value(e) else 'Non disponibile' }}
+
+      Ambiente: {{ state_attr(e, 'temperatura_media') }} °C · Obiettivo: {{ state_attr(e, 'temperatura_obiettivo') }} °C
+
+      Anticipo: {{ state_attr(e, 'anticipo_minuti') }} min · Campioni: {{ state_attr(e, 'campioni') }}
+
+      {% set s = 'sensor.ariabox_scheduler_magazzino_ultima_accensione_simulata' %}
+
+      **Ultima simulazione:** {{ as_local(as_datetime(states(s))).strftime('%d/%m %H:%M') if has_value(s) else 'Nessuna' }}
+
+      {% for r in (state_attr(s, 'storico') or [])[-7:] | reverse %}
+
+      - {{ as_local(as_datetime(r.accensione_simulata)).strftime('%d/%m %H:%M') }} → {{ as_local(as_datetime(r.inizio_lavoro)).strftime('%H:%M') }} ({{ r.anticipo_minuti }} min)
+
+      {% endfor %}
