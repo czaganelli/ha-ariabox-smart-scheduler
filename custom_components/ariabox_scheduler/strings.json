@@ -48,7 +48,8 @@
           "max_advance": "Anticipo massimo (min)",
           "fallback_advance": "Anticipo di riserva (min)",
           "advance_margin": "Margine (min)",
-          "min_on": "Tempo minimo ON (s)"
+          "min_on": "Tempo minimo ON (s)",
+          "monitor_only": "Solo monitoraggio (nessun comando alle macchine)"
         }
       },
       "sources": {
