@@ -2,12 +2,14 @@ import asyncio
 import logging
 import math
 from datetime import timedelta
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 DOMAIN='ariabox_scheduler'
 _LOG=logging.getLogger(__name__)
 async def async_setup_entry(hass,entry):
     engine=Engine(hass,entry)
+    await engine.load()
     hass.data.setdefault(DOMAIN,{})[entry.entry_id]=engine
     entry.async_on_unload(async_track_time_interval(hass,engine.tick,timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(reload))
@@ -18,12 +20,60 @@ async def reload(hass,entry):
 async def async_unload_entry(hass,entry):
     engine=hass.data[DOMAIN].pop(entry.entry_id)
     engine.stopped=True
-    async with engine.lock:pass
+    async with engine.lock:
+        await engine.store.async_save(engine.history)
     return True
 class Engine:
     def __init__(self,hass,entry):
         self.h=hass;self.entry=entry;self.lock=asyncio.Lock();self.stopped=False
         self.off={};self.last_start=0;self.mismatch={};self.offset={};self.last_eco=0;self.high_since=None;self.low_since=None;self.last_level=None
+        self.store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
+        self.history={};self.last_sample={};self.group_on={};self.group_off={}
+        self.events={};self.event_checked={}
+    async def load(self):
+        self.history=await self.store.async_load() or {}
+    def temperature(self,e):
+        try:
+            v=float(self.state(e).attributes['current_temperature'])
+            return v if math.isfinite(v) else None
+        except (AttributeError,KeyError,TypeError,ValueError):return None
+    async def upcoming(self,calendar,now):
+        stamp=now.timestamp()
+        if stamp-self.event_checked.get(calendar,0)>=60:
+            self.event_checked[calendar]=stamp
+            try:
+                result=await self.h.services.async_call('calendar','get_events',{'entity_id':calendar,'start_date_time':now.isoformat(),'end_date_time':(now+timedelta(hours=24)).isoformat()},blocking=True,return_response=True)
+                self.events[calendar]=result.get(calendar,{}).get('events',[])
+            except Exception:
+                self.events[calendar]=[]
+                _LOG.warning('Calendario %s: lettura eventi fallita',calendar)
+        starts=[]
+        for event in self.events.get(calendar,[]):
+            try:
+                raw=event['start']
+                if len(raw)==10:raw+='T00:00:00'
+                start=dt_util.parse_datetime(raw)
+                if start is None:continue
+                if start.tzinfo is None:start=start.replace(tzinfo=now.tzinfo)
+                if start>now:starts.append(start)
+            except (KeyError,TypeError,ValueError):continue
+        return min(starts,default=None)
+    def advance(self,key,mode,temp,target,outdoor,o,now):
+        gap=max(0,(target-temp) if mode=='heat' else (temp-target))
+        if gap<=o.get('delta',.5):return 0
+        rates=[]
+        samples=self.history.get(key,[])
+        for a,b in zip(samples,samples[1:]):
+            minutes=(b[0]-a[0])/60
+            if not 3<=minutes<=12 or a[2]!=mode or b[2]!=mode:continue
+            rate=(b[1]-a[1])*(1 if mode=='heat' else -1)/minutes
+            if not .003<=rate<=.5:continue
+            age=max(0,(now.timestamp()-b[0])/86400)
+            weight=1/(1+age)
+            if outdoor is not None and a[3] is not None:weight/=1+abs(outdoor-a[3])/5
+            rates.append((rate,weight))
+        estimate=gap/(sum(r*w for r,w in rates)/sum(w for r,w in rates)) if len(rates)>=6 else o.get('fallback_advance',60)
+        return min(o.get('max_advance',180),estimate+o.get('advance_margin',10))
     def state(self,e):return self.h.states.get(e) if e else None
     def val(self,e):
         s=self.state(e);return s.state if s else None
@@ -45,64 +95,96 @@ class Engine:
         now=dt_util.now();date=(now.month,now.day);w=(int(o.get('winter_month',10)),int(o.get('winter_day',15)));s=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
         winter=(date>=w or date<s) if w>s else w<=date<s
         mode='heat' if winter else 'cool'
-        closure=o.get('closure');block=o.get('block')
-        blocked=(bool(closure) and self.val(closure)!='off') or (bool(block) and self.val(block)!='off')
-        groups=sorted(o.get('groups',{}).values(),key=lambda g:g.get('priority',1))
-        rows=[(e,g) for g in groups for e in g['units']]
-        eligible=[e for e,g in rows if not blocked and self.val(g['calendar'])=='on' and g.get('eco',True)]
-        self.offset={e:v for e,v in self.offset.items() if e in eligible}
+        closure=o.get('closure');block=o.get('block');holiday=o.get('holiday')
+        closed=any(e and self.val(e)!='off' for e in (closure,holiday))
+        hard_block=bool(block) and self.val(block)!='off'
+        outdoor=None
+        try:
+            outdoor=float(self.val(o.get('outdoor','sensor.pdc_temperatura_esterna')))
+            if not math.isfinite(outdoor):outdoor=None
+        except (ValueError,TypeError):pass
         export=None
         if o.get('fv') and o.get('power'):
             try:
                 export=float(self.val(o['power']))*(1 if o.get('export_positive',True) else -1)/(1 if o.get('power_kw') else 1000)
                 if not math.isfinite(export):export=None
             except (TypeError,ValueError):pass
-        if export is None:self.offset.clear();self.high_since=self.low_since=None
-        else:
-            high=export>=o.get('reserve',5)+o.get('surplus_step',10)
-            low=export<0
-            self.high_since=(self.high_since if self.high_since is not None else t) if high else None
-            self.low_since=(self.low_since if self.low_since is not None else t) if low else None
-            if self.low_since is not None and t-self.low_since>=120 and t-self.last_eco>=60:
-                for e in reversed(eligible):
-                    if self.offset.get(e,0)>0:
-                        self.offset[e]=max(0,self.offset[e]-.5);self.last_eco=t;break
-            elif self.high_since is not None and t-self.high_since>=300 and t-self.last_eco>=600:
-                for e in eligible:
-                    if self.offset.get(e,0)+.5<=o.get('max_offset',2):
-                        self.offset[e]=self.offset.get(e,0)+.5;self.last_eco=t;break
-        for e,g in rows:
-            st=self.state(e)
-            if not st or st.state in ('unknown','unavailable'):continue
-            if blocked or self.val(g['calendar'])!='on':
-                self.mismatch.pop(e,None)
-                if st.state!='off' and await self.call(e,'set_hvac_mode',hvac_mode='off'):self.off[e]=t
-                continue
+        groups=o.get('groups',{})
+        for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
+            units=g['units'];states=[self.state(e) for e in units]
+            valid=[v for e in units if (v:=self.temperature(e)) is not None]
+            ready=all(st and st.state not in ('unknown','unavailable') for st in states)
+            running=any(st and st.state not in ('off','unknown','unavailable') for st in states)
+            all_mode=ready and all(st.state==mode for st in states)
+            avg=sum(valid)/len(valid) if valid else None
+            if avg is not None and len(valid)==len(units) and t-self.last_sample.get(key,-1e9)>=300:
+                self.last_sample[key]=t
+                samples=self.history.setdefault(key,[])
+                samples.append([now.timestamp(),avg,mode if all_mode else 'off' if not running else 'mixed',outdoor])
+                cutoff=now.timestamp()-86400*o.get('learning_days',30)
+                self.history[key]=[x for x in samples if x[0]>=cutoff]
+                self.store.async_delay_save(lambda:self.history,10)
+            if running:self.group_on.setdefault(key,t);self.group_off.pop(key,None)
+            else:self.group_off.setdefault(key,t);self.group_on.pop(key,None)
             base=float((o if g.get('inherit',True) else g).get('winter' if winter else 'summer',20 if winter else 26))
-            target=base+(1 if winter else -1)*self.offset.get(e,0)
-            a=st.attributes;target=max(float(a.get('min_temp',10)),min(float(a.get('max_temp',30)),target))
-            if mode not in a.get('hvac_modes',[]):continue
-            if st.state=='off':
-                self.mismatch.pop(e,None);self.off.setdefault(e,t)
-                try:temp=float(a['current_temperature'])
-                except (KeyError,ValueError,TypeError):continue
-                if not math.isfinite(temp):continue
-                need=temp<=target-o.get('delta',.5) if winter else temp>=target+o.get('delta',.5)
-                if need and t-self.off[e]>=o.get('min_off',600) and t-self.last_start>=o.get('start_gap',60):
-                    # Set target before enabling; no start if target write fails.
-                    if await self.call(e,'set_temperature',temperature=target):
-                        self.last_start=t
-                        await self.call(e,'set_hvac_mode',hvac_mode=mode)
+            active=self.val(g['calendar'])=='on'
+            advance=False
+            if not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and self.val(g['calendar'])=='off':
+                next_start=await self.upcoming(g['calendar'],now)
+                if next_start:
+                    advance=(next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
+            protection=closed and winter and g.get('vacation_protection',False) and not hard_block
+            want=False;target=base
+            if protection:
+                target=17
+                if valid:
+                    low=min(valid);hold=g.get('vacation_temp',10);h=g.get('vacation_hysteresis',1)
+                    want=(low<hold+h if running else low<=hold-h)
+                    if running and t-self.group_on.get(key,t)<o.get('min_on',900):want=True
+            elif not closed and not hard_block and (active or advance):
+                want=running or (avg is not None and (avg<=base-o.get('delta',.5) if winter else avg>=base+o.get('delta',.5)))
+                if advance:want=True
+                offset=self.offset.get(key,0)
+                if not g.get('eco',True) or export is None:offset=0
+                elif export>=o.get('reserve',5)+o.get('surplus_step',10):
+                    since=self.mismatch.setdefault(('surplus',key),t)
+                    if t-since>=300 and t-self.mismatch.get(('eco',key),-1e9)>=600:
+                        offset=min(o.get('max_offset',2),offset+.5);self.mismatch[('eco',key)]=t
+                else:
+                    self.mismatch.pop(('surplus',key),None)
+                    if export<0:
+                        since=self.mismatch.setdefault(('import',key),t)
+                        if t-since>=120 and t-self.mismatch.get(('eco',key),-1e9)>=60:
+                            offset=max(0,offset-.5);self.mismatch[('eco',key)]=t
+                if export is None or export>=0:self.mismatch.pop(('import',key),None)
+                self.offset[key]=offset
+                target=base+(offset if winter else -offset)
+            else:self.offset.pop(key,None)
+            if not want:
+                for e,st in zip(units,states):
+                    if st and st.state not in ('off','unknown','unavailable'):await self.call(e,'set_hvac_mode',hvac_mode='off')
                 continue
-            self.off.pop(e,None)
-            if st.state!=mode:
-                if not await self.call(e,'set_hvac_mode',hvac_mode='off'):continue
-                self.off[e]=t;continue
-            actual=a.get('temperature')
-            if actual is None:continue
-            if abs(float(actual)-target)>.05 and (o.get('lock',True) or self.offset.get(e,0)>0):
-                self.mismatch.setdefault(e,t)
-                if t-self.mismatch[e]>=o.get('lock_delay',30):
-                    if await self.call(e,'set_temperature',temperature=target):_LOG.info('%s: setpoint %s -> %s',e,actual,target)
-                    self.mismatch[e]=t
-            else:self.mismatch.pop(e,None)
+            if not ready or len(valid)!=len(units):
+                _LOG.warning('Gruppo %s: sensori o macchine non disponibili',key)
+                continue
+            if not running and t-self.group_off.get(key,t)<o.get('min_off',600):continue
+            if any(st.state not in ('off',mode) for st in states):
+                for e,st in zip(units,states):
+                    if st.state!='off':await self.call(e,'set_hvac_mode',hvac_mode='off')
+                continue
+            if any(mode not in st.attributes.get('hvac_modes',[]) for st in states):continue
+            commands=[]
+            for e,st in zip(units,states):
+                a=st.attributes
+                value=max(17,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
+                actual=a.get('temperature')
+                if st.state=='off' or protection or o.get('lock',True) or self.offset.get(key,0):
+                    if actual is None or abs(float(actual)-value)>.05:commands.append(self.call(e,'set_temperature',temperature=value))
+            if commands and not all(await asyncio.gather(*commands)):continue
+            starts=[e for e,st in zip(units,states) if st.state=='off']
+            delay=g.get('start_gap',0)
+            if delay:
+                for i,e in enumerate(starts):
+                    if i:await asyncio.sleep(delay)
+                    await self.call(e,'set_hvac_mode',hvac_mode=mode)
+            else:await asyncio.gather(*(self.call(e,'set_hvac_mode',hvac_mode=mode) for e in starts))
