@@ -29,7 +29,7 @@ class Engine:
         self.off={};self.last_start=0;self.mismatch={};self.offset={};self.last_eco=0;self.high_since=None;self.low_since=None;self.last_level=None
         self.store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
         self.history={};self.last_sample={};self.group_on={};self.group_off={}
-        self.events={};self.event_checked={}
+        self.events={};self.event_checked={};self.preheat={}
     async def load(self):
         self.history=await self.store.async_load() or {}
     def temperature(self,e):
@@ -132,8 +132,10 @@ class Engine:
             if not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and self.val(g['calendar'])=='off':
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
-                    advance=(next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
-            protection=closed and winter and g.get('vacation_protection',False) and not hard_block
+                    advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
+                    if advance:self.preheat[key]=next_start.isoformat()
+            if active or closed or hard_block:self.preheat.pop(key,None)
+            protection=closed and all(not e or self.val(e) in ('on','off') for e in (closure,holiday)) and winter and g.get('vacation_protection',False) and not hard_block
             want=False;target=base
             if protection:
                 target=17
