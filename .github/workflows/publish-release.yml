@@ -1,0 +1,39 @@
+name: Publish approved release
+on:
+  push:
+    branches: [main]
+    paths: ['.release-request']
+permissions:
+  contents: write
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat .release-request)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "RELEASE_NOTES_$version.md"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "Release already exists"
+            exit 0
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$version" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite"
+            exit 1
+          fi
+          if test -f ariabox-card.js; then
+            node --check ariabox-card.js
+          else
+            python -m compileall -q custom_components
+            python -c 'import json,glob,sys; p=glob.glob("custom_components/*/manifest.json"); assert len(p)==1 and json.load(open(p[0]))["version"]==sys.argv[1]' "$version"
+          fi
+          gh release create "$version" --target "$GITHUB_SHA" --title "Ariabox $version" --notes-file "RELEASE_NOTES_$version.md"
