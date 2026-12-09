@@ -13,6 +13,11 @@ async def async_setup_entry(hass,entry):
     hass.data.setdefault(DOMAIN,{})[entry.entry_id]=engine
     entry.async_on_unload(async_track_time_interval(hass,engine.tick,timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(reload))
+    if not hass.data.get(DOMAIN+"_card_registered"):
+        from homeassistant.components.http import StaticPathConfig
+        from pathlib import Path
+        await hass.http.async_register_static_paths([StaticPathConfig("/ariabox_scheduler_card.js",str(Path(__file__).with_name("ariabox_scheduler_card.js")),False)])
+        hass.data[DOMAIN+"_card_registered"]=True
     return True
 async def reload(hass,entry):
     # Keep runtime timers across configuration changes.
@@ -96,7 +101,7 @@ class Engine:
     async def run(self):
         import time
         o=self.entry.options;t=time.monotonic()
-        if not o.get('enabled',False) and not o.get('monitor_only',True):return
+        disabled=not o.get('enabled',False) and not o.get('monitor_only',True)
         now=dt_util.now();date=(now.month,now.day);w=(int(o.get('winter_month',10)),int(o.get('winter_day',15)));s=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
         winter=(date>=w or date<s) if w>s else w<=date<s
         mode='heat' if winter else 'cool'
@@ -115,6 +120,9 @@ class Engine:
                 if not math.isfinite(export):export=None
             except (TypeError,ValueError):pass
         groups=o.get('groups',{})
+        summary={}
+        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10)})
+        if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             units=g['units'];states=[self.state(e) for e in units]
             valid=[v for e in units if (v:=self.temperature(e)) is not None]
@@ -143,6 +151,9 @@ class Engine:
                     advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
                     if advance:self.preheat[key]=next_start.isoformat()
             if active or closed or hard_block:self.preheat.pop(key,None)
+            from homeassistant.util import slugify
+            predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
+            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False)})
             if o.get('monitor_only',True):
                 from homeassistant.util import slugify
                 entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'
