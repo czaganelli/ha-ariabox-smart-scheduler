@@ -1,5 +1,68 @@
 # Changelog
 
+Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
+
+## 0.2.3 — 2026-12-09
+
+Card di riepilogo in sola lettura. Dopo riavvio aggiungere risorsa Lovelace `/ariabox_scheduler_card.js` tipo modulo JavaScript, quindi `type: custom:ariabox-scheduler-card` e `layout: compact` (mini/extended disponibili). Dati mancanti indicati con trattino. Consumi tramite alias YAML o mapping esplicito entities. Non modifica la logica dei comandi. Calendari multipli e logo adattivo Marketplace restano in backlog. Test reale non effettuato.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.3)
+
+## 0.2.2 — 2026-12-04
+
+- Logo Ariabox locale (82 × 100 PNG).
+- Storico persistente delle accensioni simulate, una registrazione per evento, massimo 90 per reparto; ultime 30 negli attributi.
+- Sensore ultima_accensione_simulata e [scheda Lovelace YAML](docs/dashboard_monitoraggio.yaml) da aggiungere manualmente.
+- Ulteriore controllo di sicurezza sui comandi climate in monitoraggio.
+
+La previsione resta limitata agli eventi entro 24 ore fuori orario e fuori chiusura. Nessun recupero retroattivo. Non collaudato su HA reale; logo ad alta risoluzione non incluso.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.2)
+
+## 0.2.1 — 2026-12-04
+
+- Modalità Solo monitoraggio attiva per default: nessun comando climate.
+- Sensore timestamp della prossima accensione per reparto, con attributi di previsione.
+- Default apprendimento 10 giorni, anticipo massimo 360 minuti (configurabile fino a 720), riserva 120 minuti, margine 20 minuti. Le opzioni già salvate restano invariate.
+- La previsione è disponibile fuori dalle fasce di lavoro e dalle chiusure, per eventi entro 24 ore.
+
+Non collaudato su Home Assistant reale. Sensori di stato sperimentali, non ancora registrati come entità di piattaforma. Importazione Recorder e diagnostica avanzata non implementate.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.1)
+
+## 0.2.0 — 2026-12-04
+
+- Adaptive Start di gruppo con campioni ogni 5 minuti e storico persistente.
+- Protezione vacanze opzionale, setpoint fisico 17 °C, isteresi ±1 °C.
+- Comandi coordinati per reparto e configurazione grafica.
+- Calendario festività opzionale.
+
+[Manuale in italiano](docs/MANUALE_IT_0.2.0.md) (bozza delle specifiche).
+
+Limitazioni: non collaudato su Home Assistant reale; apprendimento dai nuovi campioni, nessuna importazione Recorder, nessuna dashboard diagnostica o previsione meteo. Modello basato sulle velocità osservate, non ancora sulla dispersione notturna. Verificare su un gruppo prima di abilitare l'intero impianto. Protezione non sostitutiva di un antigelo indipendente.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.0)
+
+## 0.1.2 — 2026-12-01
+
+Note di release non disponibili.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.1.2)
+
+## 0.1.1 — 2026-11-30
+
+Note di release non disponibili.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.1.1)
+
+## 0.1.0 — 2026-11-30
+
+Note di release non disponibili.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.1.0)
+
+## Storico precedente (testo originale conservato)
+
 ## 0.2.1 — monitoraggio sperimentale
 
 - Modalità Solo monitoraggio attiva per default: nessun comando climate.
