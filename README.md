@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.3**, sperimentale.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.3**.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -31,7 +31,10 @@ layout: compact
 Disponibile anche la [dashboard YAML di monitoraggio](docs/dashboard_monitoraggio.yaml).
 
 ## Limiti e sicurezza
-Non collaudato su Home Assistant reale. La previsione riguarda eventi entro 24 ore fuori orario e fuori chiusura. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
+Le funzionalità pubblicate sono state provate dall'utente su Home Assistant reale. La previsione riguarda eventi entro 24 ore fuori orario e fuori chiusura. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
 
 ## Documentazione
 [Manuale italiano](docs/MANUALE_IT_0.2.1.md) · [Changelog](CHANGELOG.md) · [Ariabox Modbus](https://github.com/czaganelli/ha-ariabox) · [Ariabox Card](https://github.com/czaganelli/ha-ariabox-card)
+
+## Collaudo continuo
+Le nuove funzionalità vengono provate dall'utente sul proprio impianto Home Assistant. Le anomalie riscontrate vengono segnalate per la correzione nelle versioni successive. Il collaudo non implica l'assenza di difetti o la compatibilità universale.
