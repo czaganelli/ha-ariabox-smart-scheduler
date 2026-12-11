@@ -1,18 +1,37 @@
-# Ariabox Smart Scheduler 0.1.0 — prototipo
-Home Assistant: installare custom_components/ariabox_scheduler, riavviare, aggiungere integrazione. Configurare da Impostazioni > Dispositivi e servizi > Ariabox Smart Scheduler > Configura. Per Marketplace pubblicare i file estratti in un repository pubblico e creare release v0.1.0. Compatibilità Marketplace non verificata.
+# Ariabox Smart Scheduler
 
-1. Generale: lasciare disabilitato durante configurazione.
-2. Sorgenti: scegliere calendario chiusure (eventi giornalieri), sensore scambio rete, eventuale input_boolean blocco energetico. Verificare segno e W/kW. Un calendario non disponibile blocca il gruppo; un blocco o calendario chiusure non disponibile blocca tutti. Se non selezionati non hanno effetto.
-3. Gruppo: inserire nome, calendario e climate. Ripetere stesso nome per modificare. Una macchina per gruppo. Rimuovere da un gruppo prima di spostarla. Eliminare un gruppo non spegne le macchine.
-4. Disabilitare automazioni concorrenti o collegarle al consenso energetico. Abilitare solo dopo verifica, inizialmente con una macchina. Disabilitare scheduler interrompe i comandi ma non spegne le macchine.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.3**, sperimentale.
 
-Ciclo 30 s; avvio su soglia, resta acceso fino a fine calendario, blocco o cambio stagione. Attesa OFF conservativa dopo riavvio. Eco FV incrementale 0,5 °C per macchina, surplus stabile 5 min, incremento ogni 10 min, riduzione su importazione stabile 2 min ogni 60 s. Perdita sensore azzera compensazione. Protezione setpoint consigliata attiva (necessaria per ripristino ordinario anche dopo Eco FV). I valori di calendario dipendono dagli aggiornamenti HA. Festività inseribili nel calendario chiusure. Non sostituisce protezioni hardware.
+## Funzionalità
+- Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
+- Accensione coordinata per reparto e controllo modalità/setpoint durante l'orario.
+- Calendario chiusure e festività opzionale, blocco energetico e protezione vacanze.
+- Adaptive Start con campioni ogni 5 minuti e storico persistente; apprendimento predefinito 10 giorni, anticipo massimo 360 minuti (fino a 720), riserva 120 e margine 20.
+- Protezione vacanze con setpoint fisico 17 °C e isteresi ±1 °C.
+- Eco FV: compensazione incrementale 0,5 °C per macchina in funzione dello scambio rete; surplus stabile 5 minuti, incremento ogni 10 minuti, riduzione su importazione stabile 2 minuti ogni 60 secondi.
+- Protezione setpoint e modalità; ciclo 30 secondi.
+- Solo monitoraggio attivo per default, senza comandi climate.
+- Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
+- Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
 
-Limiti: prototipo non provato su HA reale. Nessun pannello laterale, anticipo, festività automatiche, override individuali, notifiche, peak shaving autonomo o storico persistente. Configurazione tramite form nativi. Offset e timer volatili. Nessuna garanzia di evitare importazione: il carico cambia dopo i comandi. Nessuna verifica di feedback immediato. Nessuna autorizzazione speciale oltre ai permessi HA. Il comando manuale OFF durante orario può essere seguito da riavvio su soglia. Rimozione gruppo/disabilitazione non spegne. Protezione modalità sempre attiva durante orario. Testare il comportamento di set_temperature a macchina spenta prima dell'uso.
+## Installazione
+Installare la cartella custom_components/ariabox_scheduler tramite repository personalizzato di tipo Integrazione oppure manualmente. Riavviare Home Assistant, aggiungere Ariabox Smart Scheduler da Impostazioni > Dispositivi e servizi.
 
+## Configurazione
+Lasciare disabilitato il controllo durante la configurazione. Selezionare le sorgenti (calendario chiusure, sensore scambio rete, eventuale blocco energetico), verificando segno e unità W/kW. Creare un gruppo per reparto con calendario e climate. Ogni macchina può appartenere a un solo gruppo. Per spostarla rimuoverla prima dal gruppo originale.
 
-## v0.1.1
-Creazione e modifica separate, elenco gruppi esistenti, selezione con calendario e numero di macchine, controllo nomi duplicati. Configurazioni precedenti mantenute.
+Verificare inizialmente in Solo monitoraggio e poi su un solo gruppo. Disattivare automazioni concorrenti. Disabilitare lo scheduler o eliminare un gruppo non spegne automaticamente le macchine.
 
-## v0.1.2
-Elenco sempre espanso dei componenti dei gruppi in creazione e modifica. Le entità assegnate ad altri gruppi sono escluse dal selettore. Per spostare una macchina, rimuoverla prima dal gruppo originale. Nessun cambiamento ai dati salvati. Test su HA reale non eseguiti.
+## Dashboard
+Dopo il riavvio aggiungere la risorsa Lovelace `/ariabox_scheduler_card.js` come modulo JavaScript.
+```yaml
+type: custom:ariabox-scheduler-card
+layout: compact
+```
+Disponibile anche la [dashboard YAML di monitoraggio](docs/dashboard_monitoraggio.yaml).
+
+## Limiti e sicurezza
+Non collaudato su Home Assistant reale. La previsione riguarda eventi entro 24 ore fuori orario e fuori chiusura. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
+
+## Documentazione
+[Manuale italiano](docs/MANUALE_IT_0.2.1.md) · [Changelog](CHANGELOG.md) · [Ariabox Modbus](https://github.com/czaganelli/ha-ariabox) · [Ariabox Card](https://github.com/czaganelli/ha-ariabox-card)
