@@ -22,13 +22,44 @@ Lasciare disabilitato il controllo durante la configurazione. Selezionare le sor
 
 Verificare inizialmente in Solo monitoraggio e poi su un solo gruppo. Disattivare automazioni concorrenti. Disabilitare lo scheduler o eliminare un gruppo non spegne automaticamente le macchine.
 
-## Dashboard
-Dopo il riavvio aggiungere la risorsa Lovelace `/ariabox_scheduler_card.js` come modulo JavaScript.
+## Esempio pratico: gestione di un reparto
+
+Supponiamo di avere un reparto con tre climatizzatori `climate.reparto_a_01`, `climate.reparto_a_02` e `climate.reparto_a_03` e un calendario `calendar.turni_reparto_a`.
+
+1. In **Impostazioni > Dispositivi e servizi**, aprire **Ariabox Smart Scheduler**.
+2. Creare un gruppo chiamato **Reparto A** e associargli i tre `climate`.
+3. Associare il calendario `calendar.turni_reparto_a` e configurare le temperature desiderate.
+4. Lasciare abilitata la modalità **Solo monitoraggio**, predefinita: controllare gli orari previsti e la coerenza del calendario senza inviare comandi alle macchine.
+5. Solo dopo il collaudo, abilitare il controllo effettivo del gruppo e verificare che non esistano automazioni concorrenti.
+
+I nomi sopra sono esempi: usare gli ID reali dell'impianto. Un `climate` può appartenere a un solo gruppo. Anche i `climate` di altri produttori possono essere gestiti se supportano i comandi e le modalità richiesti; verificare prima la compatibilità.
+
+## Esempi di dashboard Lovelace
+
+Dopo il riavvio aggiungere la risorsa JavaScript `/ariabox_scheduler_card.js` come modulo.
+
+**Vista Compact:**
+
 ```yaml
 type: custom:ariabox-scheduler-card
 layout: compact
 ```
-Disponibile anche la [dashboard YAML di monitoraggio](docs/dashboard_monitoraggio.yaml).
+
+**Vista Mini:**
+
+```yaml
+type: custom:ariabox-scheduler-card
+layout: mini
+```
+
+**Vista Estesa:**
+
+```yaml
+type: custom:ariabox-scheduler-card
+layout: extended
+```
+
+È disponibile anche una [dashboard YAML di monitoraggio](docs/dashboard_monitoraggio.yaml). I gruppi e i calendari vanno configurati nell'integrazione: i blocchi YAML qui sopra riguardano soltanto la visualizzazione.
 
 ## Limiti e sicurezza
 Le funzionalità pubblicate sono state provate dall'utente su più impianti Home Assistant reali. La previsione riguarda eventi entro 24 ore fuori orario e fuori chiusura. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
