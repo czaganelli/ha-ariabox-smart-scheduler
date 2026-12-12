@@ -61,6 +61,12 @@ layout: extended
 
 È disponibile anche una [dashboard YAML di monitoraggio](docs/dashboard_monitoraggio.yaml). I gruppi e i calendari vanno configurati nell'integrazione: i blocchi YAML qui sopra riguardano soltanto la visualizzazione.
 
+## Logo automatico per tema (in preparazione)
+
+La cartella `custom_components/ariabox_scheduler/brand/` contiene i loghi utilizzati da Home Assistant **2026.3 o successivo**. Il logo normale è **nero su sfondo trasparente** per il tema chiaro; il file `dark_icon.png` (e `dark_logo.png`) è **bianco su sfondo trasparente** per il tema scuro. Home Assistant sceglie automaticamente i file secondo il tema. Il sorgente grafico originale è archiviato in `brand/source-logo.png` e il generatore riproducibile è `scripts/build_brand.py` (Pillow).
+
+La modifica è predisposta in `main` per il prossimo tag, senza cambiare la release **0.2.3** già pubblicata.
+
 ## Limiti e sicurezza
 Le funzionalità pubblicate sono state provate dall'utente su più impianti Home Assistant reali. La previsione riguarda eventi entro 24 ore fuori orario e fuori chiusura. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
 
