@@ -42,8 +42,22 @@ class Options(config_entries.OptionsFlow):
         if not name:
             raise ValueError('calendar_name_required')
         key=slugify(name)
-        if any(e.data.get('storage_key')==key for e in self.hass.config_entries.async_entries('local_calendar')):
-            raise ValueError('calendar_exists')
+        # Reuse an existing calendar with the same exact name, including
+        # one created during an earlier step of this options flow.
+        registry=er.async_get(self.hass)
+        existing=next(
+            (e for e in self.hass.config_entries.async_entries('local_calendar')
+             if e.data.get('storage_key')==key),None
+        )
+        if existing is not None:
+            if existing.data.get('calendar_name')!=name:
+                raise ValueError('calendar_exists')
+            for _ in range(10):
+                entity_id=registry.async_get_entity_id('calendar','local_calendar',existing.entry_id)
+                if entity_id:
+                    return entity_id
+                await asyncio.sleep(.2)
+            raise ValueError('calendar_not_ready')
         result=await self.hass.config_entries.flow.async_init(
             'local_calendar',context={'source':'user'},
             data={'calendar_name':name,'import':'create_empty'},
