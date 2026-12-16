@@ -1,5 +1,8 @@
 import voluptuous as vol
-from homeassistant import config_entries
+from homeassistant import config_entries, data_entry_flow
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import slugify
+import asyncio
 from homeassistant.helpers import selector as s
 from . import DOMAIN
 
@@ -20,13 +23,62 @@ class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     def async_get_options_flow(config_entry):return Options()
 class Options(config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
-        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','edit_group','delete_group','help'])
+        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','edit_group','delete_group','create_calendar','help'])
     async def async_step_help(self,user_input=None):
         """Show documentation without modifying scheduler configuration."""
         if user_input is not None:
             return await self.async_step_init()
         return self.async_show_form(step_id='help',data_schema=vol.Schema({}))
-    def save(self,**changes):return self.async_create_entry(title='',data={**self.config_entry.options,**changes})
+    def save(self,**changes):
+        return self.async_create_entry(title='',data={**self.config_entry.options,**changes})
+
+    async def create_local_calendar(self,name):
+        """Create a real Local Calendar config entry; return its registered entity ID.
+
+        Do not guess entity ids: they can be overridden in Home Assistant.
+        The name is not recorded as an option until a calendar entity exists.
+        """
+        name=name.strip()
+        if not name:
+            raise ValueError('calendar_name_required')
+        key=slugify(name)
+        if any(e.data.get('storage_key')==key for e in self.hass.config_entries.async_entries('local_calendar')):
+            raise ValueError('calendar_exists')
+        result=await self.hass.config_entries.flow.async_init(
+            'local_calendar',context={'source':'user'},
+            data={'calendar_name':name,'import':'create_empty'},
+        )
+        if result.get('type')!=data_entry_flow.FlowResultType.CREATE_ENTRY:
+            raise ValueError('calendar_creation_failed')
+        entry=result.get('result')
+        if entry is None:
+            raise ValueError('calendar_creation_failed')
+        registry=er.async_get(self.hass)
+        for _ in range(10):
+            entity_id=registry.async_get_entity_id('calendar','local_calendar',entry.entry_id)
+            if entity_id:
+                return entity_id
+            await asyncio.sleep(.2)
+        raise ValueError('calendar_not_ready')
+
+    async def async_step_create_calendar(self,user_input=None):
+        """Create a Local Calendar without requiring any group to be edited."""
+        errors={}
+        if user_input is not None:
+            try:
+                await self.create_local_calendar(user_input['calendar_name'])
+            except (ValueError, KeyError) as err:
+                errors['base']=str(err)
+            except Exception:
+                errors['base']='calendar_creation_failed'
+            else:
+                return await self.async_step_init()
+        return self.async_show_form(
+            step_id='create_calendar',
+            data_schema=vol.Schema({vol.Required('calendar_name'):str}),
+            errors=errors,
+        )
+
     async def async_step_general(self,user_input=None):
         errors={}
         if user_input is not None:
@@ -40,9 +92,30 @@ class Options(config_entries.OptionsFlow):
         return self.async_show_form(step_id='general',data_schema=schema(GENERAL,user_input or self.config_entry.options),errors=errors)
     async def async_step_sources(self,user_input=None):
         keys={'closure':'calendar','holiday':'calendar','outdoor':'sensor','power':'sensor','block':'input_boolean'}
-        if user_input is not None:return self.save(**{k:user_input.get(k,'') for k in keys})
         old=self.config_entry.options
-        return self.async_show_form(step_id='sources',data_schema=vol.Schema({(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k)):entity(v) for k,v in keys.items()}))
+        errors={}
+        if user_input is not None:
+            data={k:user_input.get(k,old.get(k,'')) for k in keys}
+            for k in ('closure','holiday'):
+                if user_input.get('create_'+k):
+                    try:
+                        data[k]=await self.create_local_calendar(user_input.get('new_'+k+'_name',''))
+                    except (ValueError,KeyError) as err:
+                        errors['base']=str(err)
+                    except Exception:
+                        errors['base']='calendar_creation_failed'
+            if not errors:
+                return self.save(**data)
+        old={**old,**(user_input or {})}
+        fields={}
+        for k in ('closure','holiday'):
+            flag='create_'+k
+            fields[vol.Required(flag,default=old.get(flag,False))]=bool
+            fields[data_entry_flow.Optional(k,default=old[k],visible={'field':flag,'value':False}) if old.get(k) else data_entry_flow.Optional(k,visible={'field':flag,'value':False})]=entity('calendar')
+            fields[data_entry_flow.Required('new_'+k+'_name',default=old.get('new_'+k+'_name',''),visible={'field':flag,'value':True})]=str
+        for k,v in (('outdoor','sensor'),('power','sensor'),('block','input_boolean')):
+            fields[(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k))]=entity(v)
+        return self.async_show_form(step_id='sources',data_schema=vol.Schema(fields),errors=errors)
     def group_summary(self,groups):
         lines=[]
         for name,g in sorted(groups.items()):
@@ -73,18 +146,72 @@ class Options(config_entries.OptionsFlow):
             return await self.async_step_members()
         return self.async_show_form(step_id='edit_group',data_schema=vol.Schema({vol.Required('name'):self.group_selector(groups)}),description_placeholders={'groups':self.group_summary(groups)})
     async def async_step_members(self,user_input=None):
-        groups=dict(self.config_entry.options.get('groups',{}));old=groups.get(self.name,{})
+        groups=dict(self.config_entry.options.get('groups',{}))
+        old=groups.get(self.name,{})
         errors={}
         if user_input is not None:
-            if not user_input['units']:errors['base']='empty_group'
-            elif any(set(user_input['units']) & set(g['units']) for n,g in groups.items() if n!=self.name):errors['base']='duplicate_unit'
-            else:
-                groups[self.name]=user_input
+            values={**old,**{k:v for k,v in user_input.items() if k not in ('create_calendar','new_calendar_name')}}
+            # Fields hidden by Home Assistant are omitted from user_input;
+            # merging old preserves their configured values when a toggle changes.
+            if user_input.get('create_calendar'):
+                try:
+                    values['calendar']=await self.create_local_calendar(user_input.get('new_calendar_name',''))
+                except (ValueError,KeyError) as err:
+                    errors['base']=str(err)
+                except Exception:
+                    errors['base']='calendar_creation_failed'
+            if not values.get('calendar'):
+                errors['base']=errors.get('base','calendar_required')
+            if not values.get('units'):
+                errors['base']=errors.get('base','empty_group')
+            elif any(set(values['units']) & set(g['units']) for n,g in groups.items() if n!=self.name):
+                errors['base']=errors.get('base','duplicate_unit')
+            if not errors:
+                groups[self.name]=values
                 return self.save(groups=groups)
+        data={**old,**(user_input or {})}
         assigned=sorted({u for n,g in groups.items() if n!=self.name for u in g.get('units',[])})
         unit_selector=s.EntitySelector(s.EntitySelectorConfig(domain='climate',multiple=True,exclude_entities=assigned))
-        fields=[('calendar',old.get('calendar',''),entity('calendar')),('units',old.get('units',[]),unit_selector),('enabled',old.get('enabled',True),bool),('monitor_only',old.get('monitor_only',False),bool),('inherit',old.get('inherit',True),bool),('winter',old.get('winter',20),number(10,30,.5)),('summer',old.get('summer',26),number(10,30,.5)),('eco',old.get('eco',True),bool),('adaptive',old.get('adaptive',True),bool),('priority',old.get('priority',1),number(1,100)),('start_gap',old.get('start_gap',0),number(0,60)),('vacation_protection',old.get('vacation_protection',False),bool),('vacation_temp',old.get('vacation_temp',10),number(5,15,.5)),('vacation_hysteresis',old.get('vacation_hysteresis',1),number(.5,2,.5))]
-        return self.async_show_form(step_id='members',data_schema=vol.Schema({(vol.Required(k,default=(user_input or {}).get(k,d)) if d!='' or k in (user_input or {}) else vol.Required(k)):v for k,d,v in fields}),errors=errors,description_placeholders={'name':self.name,'groups':self.group_summary(groups)})
+        fields={}
+        conditional={'winter':('inherit',False),'summer':('inherit',False),
+                     'vacation_temp':('vacation_protection',True),
+                     'vacation_hysteresis':('vacation_protection',True),
+                     'max_advance':('adaptive',True),
+                     'fallback_advance':('adaptive',True),
+                     'advance_margin':('adaptive',True)}
+        specs=[('create_calendar',False,bool),
+            ('calendar',old.get('calendar',''),entity('calendar')),
+            ('new_calendar_name','',str),
+            ('units',old.get('units',[]),unit_selector),
+            ('enabled',old.get('enabled',True),bool),
+            ('monitor_only',old.get('monitor_only',False),bool),
+            ('inherit',old.get('inherit',True),bool),
+            ('winter',old.get('winter',20),number(10,30,.5)),
+            ('summer',old.get('summer',26),number(10,30,.5)),
+            ('eco',old.get('eco',True),bool),
+            ('adaptive',old.get('adaptive',True),bool),
+            ('max_advance',old.get('max_advance',self.config_entry.options.get('max_advance',360)),number(30,720)),
+            ('fallback_advance',old.get('fallback_advance',self.config_entry.options.get('fallback_advance',120)),number(0,720)),
+            ('advance_margin',old.get('advance_margin',self.config_entry.options.get('advance_margin',20)),number(0,30)),
+            ('priority',old.get('priority',1),number(1,100)),
+            ('start_gap',old.get('start_gap',0),number(0,60)),
+            ('vacation_protection',old.get('vacation_protection',False),bool),
+            ('vacation_temp',old.get('vacation_temp',10),number(5,15,.5)),
+            ('vacation_hysteresis',old.get('vacation_hysteresis',1),number(.5,2,.5))]
+        conditional.update({'calendar':('create_calendar',False),'new_calendar_name':('create_calendar',True)})
+        for k,d,selector in specs:
+            value=data.get(k,d)
+            visible=conditional.get(k)
+            if visible:
+                required= k=='new_calendar_name' or k not in ('calendar',)
+                marker=(data_entry_flow.Required if required else data_entry_flow.Optional)(
+                    k,default=value,visible={'field':visible[0],'value':visible[1]}
+                )
+            else:
+                marker=vol.Required(k,default=value)
+            fields[marker]=selector
+        return self.async_show_form(step_id='members',data_schema=vol.Schema(fields),
+                                    errors=errors,description_placeholders={'name':self.name,'groups':self.group_summary(groups)})
     async def async_step_delete_group(self,user_input=None):
         groups=dict(self.config_entry.options.get('groups',{}))
         if not groups:return self.async_abort(reason='no_groups')
