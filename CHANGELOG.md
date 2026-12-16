@@ -2,6 +2,16 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.8 — 2026-12-16
+
+- Aggiunta creazione guidata di **Calendari locali** per gruppi, chiusure e festività attraverso il config flow ufficiale Home Assistant. Possibilità anche di crearli dal menu dello Scheduler, senza assegnazione immediata.
+- Campi condizionali (Home Assistant Core 2026.11+): temperature inverno/estate del gruppo nascoste quando **Eredita temperature generali** è attivo; temperatura di mantenimento e isteresi nascoste quando **Protezione vacanze** è disattivata.
+- **Anticipo automatico**: aggiunti parametri per gruppo Anticipo massimo / Anticipo di riserva / Margine; compaiono solo quando abilitato. Inizialmente assumono i valori generali.
+- I parametri già salvati rimangono memorizzati quando vengono nascosti; non vengono modificati ID delle entità, calendari esistenti o storici.
+- Funzionalità condizionale nativa: campi nascosti, non disabilitati visivamente in grigio. Necessario collaudo su Home Assistant reale.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.8)
+
 ## 0.2.7 — 2026-12-16
 
 - **Gruppo disabilitato = nessun comando**: lo Scheduler ignora calendario e anticipo e non invia mai comandi `climate` al gruppo disabilitato, **nemmeno OFF**; mantiene le diagnostiche.

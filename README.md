@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.7**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.8**.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -14,6 +14,41 @@ Integrazione Home Assistant per la gestione coordinata delle unità climate per 
 - Solo monitoraggio attivo per default, senza comandi climate.
 - Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
+
+## Calendari locali e campi condizionali (0.2.8)
+
+Nella configurazione dello Scheduler puoi scegliere un calendario già
+presente oppure spuntare **➕ Crea nuovo calendario locale** e
+specificarne il nome. Questa opzione è disponibile per i calendari di
+lavoro dei gruppi, chiusure e festività. La procedura utilizza il
+config flow ufficiale `local_calendar` di Home Assistant; non crea
+calendari fittizi o sensori di calendario simulati. È disponibile
+anche la voce di menu separata **➕ Crea calendario locale** per creare
+un calendario senza assegnarlo subito.
+
+Le impostazioni del gruppo ora usano campi condizionali, compatibili
+con Home Assistant Core 2026.11+:
+- **Eredita temperature generali** attivo: nasconde Inverno ed Estate
+  del gruppo, conservando i valori già salvati.
+- **Protezione vacanze** disattivata: nasconde Temperatura mantenimento
+  e Isteresi, conservando le precedenti impostazioni.
+- **Anticipo automatico accensione** disattivato: nasconde i nuovi
+  parametri del gruppo *Anticipo massimo*, *Anticipo di riserva*
+  e *Margine*, conservandone i valori.
+
+Quando l'anticipo del gruppo è abilitato, questi tre parametri possono
+essere configurati separatamente; inizialmente ereditano i valori
+generali e vengono poi conservati per il gruppo. Il comportamento di
+accensione e le altre opzioni rimangono invariati.
+
+**Nota sull'interfaccia:** Home Assistant supporta nativamente
+la visibilità condizionale dei campi, non l'oscuramento in grigio
+di campi ancora visibili. Le opzioni non applicabili vengono dunque
+nascoste, ma i valori già registrati restano salvati nel gruppo.
+Se un calendario locale è appena stato creato ma la sua entità
+non è ancora pronta, selezionalo dopo il completamento della
+configurazione di Home Assistant. Non usare il nome del calendario
+come `entity_id` se non è stato effettivamente registrato.
 
 ## Gruppo disabilitato = nessun comando (0.2.7)
 
