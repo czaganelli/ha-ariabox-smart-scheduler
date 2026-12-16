@@ -19,7 +19,8 @@
           "sources": "Calendario chiusure e sensori",
           "group": "Crea nuovo gruppo",
           "delete_group": "Elimina gruppo esistente",
-          "edit_group": "Modifica gruppo esistente"
+          "edit_group": "Modifica gruppo esistente",
+          "help": "❔ Guida alle opzioni"
         }
       },
       "general": {
@@ -50,6 +51,13 @@
           "advance_margin": "Margine (min)",
           "min_on": "Tempo minimo ON (s)",
           "monitor_only": "Solo monitoraggio (nessun comando alle macchine)"
+        },
+        "data_description": {
+          "enabled": "Abilita l'invio di comandi da parte dello Scheduler.",
+          "monitor_only": "Blocca tutti i comandi climate su tutti i gruppi, senza interrompere la simulazione.",
+          "lock": "Ripristina il setpoint previsto durante calendario o anticipo.",
+          "adaptive": "Attiva il sistema globale di accensione anticipata.",
+          "fv": "Abilita la compensazione di setpoint usando il surplus fotovoltaico."
         }
       },
       "sources": {
@@ -87,7 +95,14 @@
           "enabled": "Abilita gruppo (OFF se disabilitato)",
           "monitor_only": "Solo monitoraggio per questo gruppo (nessun comando)"
         },
-        "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili."
+        "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili.",
+        "data_description": {
+          "enabled": "Se disattivato, lo Scheduler spegne le unità del gruppo quando il controllo automatico è consentito.",
+          "monitor_only": "Se attivo, nessun comando viene inviato alle unità di questo gruppo; lo stato e le previsioni continuano a essere calcolati.",
+          "adaptive": "Abilita l'accensione anticipata del gruppo; richiede anche Adaptive Start generale.",
+          "calendar": "Il calendario stabilisce gli orari lavorativi del gruppo.",
+          "vacation_protection": "Protezione termica separata durante le chiusure configurate."
+        }
       },
       "delete_group": {
         "title": "Elimina gruppo",
@@ -101,6 +116,10 @@
         "data": {
           "name": "Seleziona gruppo"
         }
+      },
+      "help": {
+        "title": "Guida alle opzioni",
+        "description": "**Comandi automatici** — Abilita l'invio di comandi alle Ariabox; con Solo monitoraggio generale attivo non vengono inviati comandi ad alcun gruppo.\n\n**Solo monitoraggio per gruppo** — Consente di simulare un reparto senza inviare comandi, anche quando gli altri gruppi sono in controllo automatico. Il monitoraggio generale prevale sempre.\n\n**Abilita gruppo** — Se disabilitato e non in Solo monitoraggio, lo Scheduler mantiene le macchine spente anche durante gli eventi del calendario.\n\n**Adaptive Start** — Anticipa l'accensione in base alla temperatura e all'apprendimento; richiede sia l'abilitazione generale sia quella del gruppo.\n\n**Protezione setpoint** — Durante l'orario lavorativo o l'anticipo ripristina la temperatura programmata, anche se l'unità è temporaneamente spenta.\n\n**Protezione vacanze** — Gestione termica separata prevista durante le chiusure, quando abilitata.\n\n**Eco FV** — Adatta gradualmente il setpoint usando il surplus fotovoltaico e rispettando i limiti impostati.\n\n**Apprendimento** — Memorizza campioni termici per stimare l'anticipo di accensione.\n\n**Attenzione:** Solo monitoraggio non spegne i climatizzatori. Per mantenere un gruppo spento, disabilitarlo mentre i comandi automatici sono attivi.\n\nPremi Invia per tornare alla configurazione."
       }
     },
     "error": {
