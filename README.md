@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.6**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.7**.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -14,6 +14,28 @@ Integrazione Home Assistant per la gestione coordinata delle unità climate per 
 - Solo monitoraggio attivo per default, senza comandi climate.
 - Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
+
+## Gruppo disabilitato = nessun comando (0.2.7)
+
+L'opzione **Abilita gestione automatica del gruppo** è disponibile
+in **Configura > Modifica gruppo**. Se viene disattivata:
+- Lo Scheduler non accende, non spegne e non cambia setpoint/modalità
+  di nessuna macchina del gruppo (anche se il calendario è ON).
+- È possibile accendere e spegnere manualmente gli impianti senza
+  interventi correttivi dello Scheduler.
+- Non vengono eseguiti anticipo, Eco FV, mantenimento setpoint e
+  protezione vacanze per il gruppo.
+- Stato e temperatura rimangono disponibili nella diagnostica e
+  nella card di riepilogo.
+
+**Importante:** disabilitare un gruppo **non lo spegne**. Gli impianti
+che sono già accesi rimangono accesi finché non vengono comandati da
+un'altra automazione o manualmente. Riabilitando il gruppo riprende
+il controllo automatico previsto dal calendario.
+
+La voce **❔ Guida alle opzioni** descrive le principali impostazioni.
+La modifica è retrocompatibile e non cambia lo stato di abilitazione
+dei gruppi già configurati.
 
 ## Solo monitoraggio per gruppo (0.2.6)
 
@@ -34,14 +56,14 @@ le impostazioni `enabled`, `adaptive` e la programmazione
 del gruppo riprendono ad applicarsi. La card mostra chiaramente
 **SOLO MONITORAGGIO** e l'effettivo stato della protezione setpoint.
 
-Nota: la modalità Solo monitoraggio non spegne automaticamente
-le macchine. Se vuoi che un gruppo resti spento devi disabilitare
-il gruppo in modalità di controllo reale, oppure spegnerlo manualmente.
+Nota: né Solo monitoraggio né Disabilita gruppo spengono automaticamente
+le macchine. Per tenerle spente, spegnerle manualmente oppure usare
+una separata logica di comando.
 
-## Abilitazione e spegnimento gruppo (0.2.5)
+## Abilitazione gruppo — comportamento precedente 0.2.5 (superato in 0.2.7)
 
 In **Configura > Crea/Modifica gruppo**, l'opzione
-**Abilita gruppo (OFF se disabilitato)** permette di sospendere
+**Abilita gruppo** nella 0.2.5 permetteva di sospendere
 un reparto senza modificare il calendario. L'opzione è attiva
 per impostazione predefinita e anche per i gruppi già configurati.
 

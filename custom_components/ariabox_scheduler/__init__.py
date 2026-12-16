@@ -157,15 +157,10 @@ class Engine:
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
             self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
             if not group_enabled:
-                # A disabled group overrides calendar, adaptive start, ECO,
-                # workday setpoint maintenance and vacation protection.
-                # In active control mode, reassert OFF every cycle. In
-                # monitor-only, never send commands to any climate entity.
+                # Disabling a group removes all automation authority over its
+                # climates. Preserve their current state, including manually
+                # commanded ON; keep telemetry/diagnostics above available.
                 self.offset.pop(key,None)
-                if not group_monitor:
-                    for e,st in zip(units,states):
-                        if st and st.state not in ('off','unknown','unavailable'):
-                            await self.call(e,'set_hvac_mode',hvac_mode='off')
                 continue
             if group_monitor:
                 from homeassistant.util import slugify

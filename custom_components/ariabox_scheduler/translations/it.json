@@ -92,12 +92,12 @@
           "vacation_temp": "Temperatura mantenimento",
           "vacation_hysteresis": "Isteresi ± °C",
           "adaptive": "Anticipo automatico accensione",
-          "enabled": "Abilita gruppo (OFF se disabilitato)",
+          "enabled": "Abilita gestione automatica del gruppo",
           "monitor_only": "Solo monitoraggio per questo gruppo (nessun comando)"
         },
         "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili.",
         "data_description": {
-          "enabled": "Se disattivato, lo Scheduler spegne le unità del gruppo quando il controllo automatico è consentito.",
+          "enabled": "Se disattivata, lo Scheduler lascia completamente invariati stato, modalità e setpoint delle macchine di questo gruppo, senza inviare neanche OFF. Puoi comandarle manualmente.",
           "monitor_only": "Se attivo, nessun comando viene inviato alle unità di questo gruppo; lo stato e le previsioni continuano a essere calcolati.",
           "adaptive": "Abilita l'accensione anticipata del gruppo; richiede anche Adaptive Start generale.",
           "calendar": "Il calendario stabilisce gli orari lavorativi del gruppo.",
@@ -119,7 +119,7 @@
       },
       "help": {
         "title": "Guida alle opzioni",
-        "description": "**Comandi automatici** — Abilita l'invio di comandi alle Ariabox; con Solo monitoraggio generale attivo non vengono inviati comandi ad alcun gruppo.\n\n**Solo monitoraggio per gruppo** — Consente di simulare un reparto senza inviare comandi, anche quando gli altri gruppi sono in controllo automatico. Il monitoraggio generale prevale sempre.\n\n**Abilita gruppo** — Se disabilitato e non in Solo monitoraggio, lo Scheduler mantiene le macchine spente anche durante gli eventi del calendario.\n\n**Adaptive Start** — Anticipa l'accensione in base alla temperatura e all'apprendimento; richiede sia l'abilitazione generale sia quella del gruppo.\n\n**Protezione setpoint** — Durante l'orario lavorativo o l'anticipo ripristina la temperatura programmata, anche se l'unità è temporaneamente spenta.\n\n**Protezione vacanze** — Gestione termica separata prevista durante le chiusure, quando abilitata.\n\n**Eco FV** — Adatta gradualmente il setpoint usando il surplus fotovoltaico e rispettando i limiti impostati.\n\n**Apprendimento** — Memorizza campioni termici per stimare l'anticipo di accensione.\n\n**Attenzione:** Solo monitoraggio non spegne i climatizzatori. Per mantenere un gruppo spento, disabilitarlo mentre i comandi automatici sono attivi.\n\nPremi Invia per tornare alla configurazione."
+        "description": "**Comandi automatici** — Abilita l'invio di comandi alle Ariabox; con Solo monitoraggio generale attivo non vengono inviati comandi ad alcun gruppo.\n\n**Solo monitoraggio per gruppo** — Consente di simulare un reparto senza inviare comandi, anche quando gli altri gruppi sono in controllo automatico. Il monitoraggio generale prevale sempre.\n\n**Abilita gruppo** — Se disabilitato, lo Scheduler non comanda le macchine del gruppo, neanche per spegnerle. Restano controllabili manualmente e la diagnostica continua a funzionare.\n\n**Adaptive Start** — Anticipa l'accensione in base alla temperatura e all'apprendimento; richiede sia l'abilitazione generale sia quella del gruppo.\n\n**Protezione setpoint** — Durante l'orario lavorativo o l'anticipo ripristina la temperatura programmata, anche se l'unità è temporaneamente spenta.\n\n**Protezione vacanze** — Gestione termica separata prevista durante le chiusure, quando abilitata.\n\n**Eco FV** — Adatta gradualmente il setpoint usando il surplus fotovoltaico e rispettando i limiti impostati.\n\n**Apprendimento** — Memorizza campioni termici per stimare l'anticipo di accensione.\n\n**Attenzione:** né Solo monitoraggio né Disabilita gruppo spengono i climatizzatori. Per lasciarli spenti, spegnerli manualmente o usare un controllo dedicato.\n\nPremi Invia per tornare alla configurazione."
       }
     },
     "error": {

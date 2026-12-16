@@ -2,11 +2,15 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
-## In preparazione — Help contestuale
+## 0.2.7 — 2026-12-16
 
-- Voce «❔ Guida alle opzioni» nel menu di configurazione; mostra la descrizione estesa delle opzioni principali e torna al menu senza modificare la configurazione.
-- Aggiunte descrizioni di supporto alle impostazioni generali e ai gruppi, quando visualizzate dal frontend Home Assistant.
-- Codice predisposto su main per la prossima release; nessun tag o rilascio aggiuntivo al momento.
+- **Gruppo disabilitato = nessun comando**: lo Scheduler ignora calendario e anticipo e non invia mai comandi `climate` al gruppo disabilitato, **nemmeno OFF**; mantiene le diagnostiche.
+- Rimossa la logica della 0.2.5 che spegneva e forzava OFF ogni 30 secondi. Ora le unità possono essere controllate manualmente anche quando il gruppo è disabilitato.
+- Rinominata l'opzione gruppo in **Abilita gestione automatica del gruppo**; default e configurazioni esistenti invariati.
+- Inclusa la nuova voce **❔ Guida alle opzioni** preparata in main, con spiegazioni e testi contestuali aggiornati.
+- Nessun cambiamento a sensori, entità, ID climate, calendari, dati storici e configurazioni salvate.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.7)
 
 ## 0.2.6 — 2026-12-16
 
