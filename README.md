@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.5**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.6**.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -14,6 +14,29 @@ Integrazione Home Assistant per la gestione coordinata delle unità climate per 
 - Solo monitoraggio attivo per default, senza comandi climate.
 - Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
+
+## Solo monitoraggio per gruppo (0.2.6)
+
+In **Configura > Crea/Modifica gruppo** è disponibile l'opzione
+**Solo monitoraggio per questo gruppo**. Il valore predefinito è
+**disattivato**, anche per i gruppi già configurati.
+
+La modalità **Solo monitoraggio generale** ha sempre la precedenza:
+se è attiva, nessun gruppo invia comandi. Se quella generale è
+disattivata, soltanto i gruppi con `monitor_only: true` restano
+in simulazione; gli altri sono controllati normalmente.
+
+Per i gruppi in monitoraggio il motore continua a calcolare
+temperature, calendario, anticipo, campioni e diagnostica, senza
+inviare nessun comando `climate`, incluso lo spegnimento forzato
+dei gruppi disabilitati. Quando il monitoraggio viene disattivato,
+le impostazioni `enabled`, `adaptive` e la programmazione
+del gruppo riprendono ad applicarsi. La card mostra chiaramente
+**SOLO MONITORAGGIO** e l'effettivo stato della protezione setpoint.
+
+Nota: la modalità Solo monitoraggio non spegne automaticamente
+le macchine. Se vuoi che un gruppo resti spento devi disabilitare
+il gruppo in modalità di controllo reale, oppure spegnerlo manualmente.
 
 ## Abilitazione e spegnimento gruppo (0.2.5)
 

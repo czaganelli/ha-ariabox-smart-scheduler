@@ -84,7 +84,8 @@
           "vacation_temp": "Temperatura mantenimento",
           "vacation_hysteresis": "Isteresi ± °C",
           "adaptive": "Anticipo automatico accensione",
-          "enabled": "Abilita gruppo (OFF se disabilitato)"
+          "enabled": "Abilita gruppo (OFF se disabilitato)",
+          "monitor_only": "Solo monitoraggio per questo gruppo (nessun comando)"
         },
         "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili."
       },

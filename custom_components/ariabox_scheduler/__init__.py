@@ -121,7 +121,7 @@ class Engine:
             except (TypeError,ValueError):pass
         groups=o.get('groups',{})
         summary={}
-        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10)})
+        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True))})
         if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             units=g['units'];states=[self.state(e) for e in units]
@@ -141,6 +141,7 @@ class Engine:
             else:self.group_off.setdefault(key,t);self.group_on.pop(key,None)
             base=float((o if g.get('inherit',True) else g).get('winter' if winter else 'summer',20 if winter else 26))
             group_enabled=g.get('enabled',True)
+            group_monitor=o.get('monitor_only',True) or g.get('monitor_only',False)
             active=group_enabled and self.val(g['calendar'])=='on'
             advance=False
             next_start=None
@@ -154,19 +155,19 @@ class Engine:
             if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(o.get('lock',True) and (active or advance) and not closed and not hard_block)})
+            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
             if not group_enabled:
                 # A disabled group overrides calendar, adaptive start, ECO,
                 # workday setpoint maintenance and vacation protection.
                 # In active control mode, reassert OFF every cycle. In
                 # monitor-only, never send commands to any climate entity.
                 self.offset.pop(key,None)
-                if not o.get('monitor_only',True):
+                if not group_monitor:
                     for e,st in zip(units,states):
                         if st and st.state not in ('off','unknown','unavailable'):
                             await self.call(e,'set_hvac_mode',hvac_mode='off')
                 continue
-            if o.get('monitor_only',True):
+            if group_monitor:
                 from homeassistant.util import slugify
                 entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'
                 predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None

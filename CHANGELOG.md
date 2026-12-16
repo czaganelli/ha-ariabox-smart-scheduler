@@ -2,6 +2,16 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.6 — 2026-12-16
+
+- Aggiunta opzione **Solo monitoraggio per questo gruppo** nella creazione e modifica dei gruppi, con default `false`: configurazioni esistenti invariate.
+- **Precedenza generale:** `monitor_only` globale continua a bloccare i comandi su tutti i gruppi. Se disattivo, i soli gruppi con `monitor_only: true` simulano senza comandi, gli altri operano normalmente.
+- Il monitoraggio individuale prevale anche sullo spegnimento forzato dei gruppi disabilitati. Il motore mantiene le diagnostiche, i campioni e gli eventi simulati; nessuna chiamata `climate` sul gruppo monitorato.
+- Stato `solo_monitoraggio` nelle diagnostiche di gruppo e `monitoraggio_generale` nel riepilogo. La card mostra **SOLO MONITORAGGIO** e l'effettivo stato di mantenimento setpoint.
+- Nessun cambiamento a entità climate, nomi, setpoint preesistenti e cronologia persistente.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.6)
+
 ## 0.2.5 — 2026-12-16
 
 - **Abilita/disabilita gruppo** nella configurazione di creazione e modifica. Nuova opzione booleana `enabled`, predefinita `true` anche per i gruppi esistenti.
