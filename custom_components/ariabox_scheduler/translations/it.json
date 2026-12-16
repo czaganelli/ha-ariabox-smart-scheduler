@@ -20,7 +20,8 @@
           "group": "Crea nuovo gruppo",
           "delete_group": "Elimina gruppo esistente",
           "edit_group": "Modifica gruppo esistente",
-          "help": "❔ Guida alle opzioni"
+          "help": "❔ Guida alle opzioni",
+          "create_calendar": "➕ Crea calendario locale"
         }
       },
       "general": {
@@ -67,7 +68,17 @@
           "power": "Potenza scambio rete",
           "block": "Blocco energetico (ON = blocco)",
           "holiday": "Calendario festività",
-          "outdoor": "Temperatura esterna"
+          "outdoor": "Temperatura esterna",
+          "create_closure": "➕ Crea calendario chiusure locale",
+          "new_closure_name": "Nome nuovo calendario chiusure",
+          "create_holiday": "➕ Crea calendario festività locale",
+          "new_holiday_name": "Nome nuovo calendario festività"
+        },
+        "data_description": {
+          "create_closure": "Crea un calendario locale dedicato alle chiusure anziché sceglierne uno esistente.",
+          "create_holiday": "Crea un calendario locale dedicato alle festività anziché sceglierne uno esistente.",
+          "new_closure_name": "Nome del nuovo calendario chiusure.",
+          "new_holiday_name": "Nome del nuovo calendario festività."
         }
       },
       "group": {
@@ -93,15 +104,26 @@
           "vacation_hysteresis": "Isteresi ± °C",
           "adaptive": "Anticipo automatico accensione",
           "enabled": "Abilita gestione automatica del gruppo",
-          "monitor_only": "Solo monitoraggio per questo gruppo (nessun comando)"
+          "monitor_only": "Solo monitoraggio per questo gruppo (nessun comando)",
+          "create_calendar": "➕ Crea nuovo calendario locale",
+          "new_calendar_name": "Nome nuovo calendario",
+          "max_advance": "Anticipo massimo del gruppo (min)",
+          "fallback_advance": "Anticipo di riserva del gruppo (min)",
+          "advance_margin": "Margine del gruppo (min)"
         },
         "description": "Configurazione del gruppo: {name}\n\nGruppi esistenti e relative macchine:\n\n{groups}\n\nLe macchine assegnate ad altri gruppi non sono selezionabili.",
         "data_description": {
           "enabled": "Se disattivata, lo Scheduler lascia completamente invariati stato, modalità e setpoint delle macchine di questo gruppo, senza inviare neanche OFF. Puoi comandarle manualmente.",
           "monitor_only": "Se attivo, nessun comando viene inviato alle unità di questo gruppo; lo stato e le previsioni continuano a essere calcolati.",
-          "adaptive": "Abilita l'accensione anticipata del gruppo; richiede anche Adaptive Start generale.",
+          "adaptive": "Se disattivato, i parametri di anticipo del gruppo sono nascosti e non si effettuano accensioni anticipate.",
           "calendar": "Il calendario stabilisce gli orari lavorativi del gruppo.",
-          "vacation_protection": "Protezione termica separata durante le chiusure configurate."
+          "vacation_protection": "Se deselezionato, temperatura di mantenimento e isteresi restano memorizzate ma nascoste.",
+          "create_calendar": "Se selezionato, crea un vero calendario locale di Home Assistant invece di scegliere un calendario esistente.",
+          "new_calendar_name": "Nome del nuovo calendario locale, disponibile anche nelle altre automazioni.",
+          "max_advance": "Limite massimo di minuti di anticipo specifico di questo gruppo.",
+          "fallback_advance": "Valore usato dal gruppo quando non sono presenti abbastanza campioni di apprendimento.",
+          "advance_margin": "Margine di sicurezza aggiuntivo, in minuti, per questo gruppo.",
+          "inherit": "Se selezionato, il gruppo usa i setpoint generali; i valori Inverno/Estate personalizzati sono conservati ma nascosti."
         }
       },
       "delete_group": {
@@ -120,6 +142,13 @@
       "help": {
         "title": "Guida alle opzioni",
         "description": "**Comandi automatici** — Abilita l'invio di comandi alle Ariabox; con Solo monitoraggio generale attivo non vengono inviati comandi ad alcun gruppo.\n\n**Solo monitoraggio per gruppo** — Consente di simulare un reparto senza inviare comandi, anche quando gli altri gruppi sono in controllo automatico. Il monitoraggio generale prevale sempre.\n\n**Abilita gruppo** — Se disabilitato, lo Scheduler non comanda le macchine del gruppo, neanche per spegnerle. Restano controllabili manualmente e la diagnostica continua a funzionare.\n\n**Adaptive Start** — Anticipa l'accensione in base alla temperatura e all'apprendimento; richiede sia l'abilitazione generale sia quella del gruppo.\n\n**Protezione setpoint** — Durante l'orario lavorativo o l'anticipo ripristina la temperatura programmata, anche se l'unità è temporaneamente spenta.\n\n**Protezione vacanze** — Gestione termica separata prevista durante le chiusure, quando abilitata.\n\n**Eco FV** — Adatta gradualmente il setpoint usando il surplus fotovoltaico e rispettando i limiti impostati.\n\n**Apprendimento** — Memorizza campioni termici per stimare l'anticipo di accensione.\n\n**Attenzione:** né Solo monitoraggio né Disabilita gruppo spengono i climatizzatori. Per lasciarli spenti, spegnerli manualmente o usare un controllo dedicato.\n\nPremi Invia per tornare alla configurazione."
+      },
+      "create_calendar": {
+        "title": "Crea calendario locale",
+        "description": "Crea un nuovo calendario locale in Home Assistant. Dopo la creazione puoi selezionarlo nel gruppo oppure tra i calendari di chiusura e festività.",
+        "data": {
+          "calendar_name": "Nome nuovo calendario"
+        }
       }
     },
     "error": {
@@ -127,7 +156,12 @@
       "duplicate_unit": "Una macchina appartiene già a un altro gruppo",
       "empty_group": "Seleziona almeno una macchina",
       "empty_name": "Inserisci un nome",
-      "duplicate_name": "Esiste già un gruppo con questo nome"
+      "duplicate_name": "Esiste già un gruppo con questo nome",
+      "calendar_name_required": "Inserisci un nome per il nuovo calendario.",
+      "calendar_exists": "Esiste già un calendario locale con questo nome.",
+      "calendar_creation_failed": "Impossibile creare il calendario locale: verifica che l'integrazione Calendario locale sia disponibile.",
+      "calendar_not_ready": "Calendario creato, ma l'entità non è ancora pronta: torna alla schermata e seleziona il calendario appena creato.",
+      "calendar_required": "Seleziona un calendario oppure creane uno nuovo."
     },
     "abort": {
       "no_groups": "Nessun gruppo"
