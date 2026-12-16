@@ -2,6 +2,12 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## In preparazione — Help contestuale
+
+- Voce «❔ Guida alle opzioni» nel menu di configurazione; mostra la descrizione estesa delle opzioni principali e torna al menu senza modificare la configurazione.
+- Aggiunte descrizioni di supporto alle impostazioni generali e ai gruppi, quando visualizzate dal frontend Home Assistant.
+- Codice predisposto su main per la prossima release; nessun tag o rilascio aggiuntivo al momento.
+
 ## 0.2.6 — 2026-12-16
 
 - Aggiunta opzione **Solo monitoraggio per questo gruppo** nella creazione e modifica dei gruppi, con default `false`: configurazioni esistenti invariate.
