@@ -20,7 +20,12 @@ class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     def async_get_options_flow(config_entry):return Options()
 class Options(config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
-        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','edit_group','delete_group'])
+        return self.async_show_menu(step_id='init',menu_options=['general','sources','group','edit_group','delete_group','help'])
+    async def async_step_help(self,user_input=None):
+        """Show documentation without modifying scheduler configuration."""
+        if user_input is not None:
+            return await self.async_step_init()
+        return self.async_show_form(step_id='help',data_schema=vol.Schema({}))
     def save(self,**changes):return self.async_create_entry(title='',data={**self.config_entry.options,**changes})
     async def async_step_general(self,user_input=None):
         errors={}
