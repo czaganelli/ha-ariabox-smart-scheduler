@@ -149,8 +149,8 @@ class Engine:
             if group_enabled and not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and g.get('adaptive',True) and self.val(g['calendar'])=='off':
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
-                    minutes=self.advance(key,mode,avg,base,outdoor,o,now)
-                    advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
+                    minutes=self.advance(key,mode,avg,base,outdoor,{**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}},now)
+                    advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
                     if advance:self.preheat[key]=next_start.isoformat()
             if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
