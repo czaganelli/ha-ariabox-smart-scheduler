@@ -2,6 +2,15 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.4 — 2026-12-16
+
+- **Mantenimento temperatura di lavoro**: durante il calendario attivo e l'eventuale anticipo, con protezione setpoint attiva e scheduler in comando, il setpoint di ogni unità viene verificato e ripristinato ad ogni ciclo (30 s) anche quando la macchina è temporaneamente spenta. Non forza l'ON per il solo ripristino, non interviene fuori orario, durante blocco, chiusura o in Solo monitoraggio.
+- **Adaptive Start per singolo gruppo**: nuovo interruttore `adaptive` nella creazione/modifica del gruppo. Se spento, disabilita previsione e preaccensione per il gruppo; l'interruttore generale continua a governare tutti i gruppi. Le configurazioni esistenti mantengono il comportamento predefinito.
+- Informazioni diagnostiche e card: stato dell'anticipo automatico e del mantenimento setpoint per ogni gruppo.
+- Nessuna modifica ai dati storici dell'apprendimento, alle entità climate o ai nomi delle entità.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.4)
+
 ## 0.2.3 — 2026-12-09
 
 Card di riepilogo in sola lettura. Dopo riavvio aggiungere risorsa Lovelace `/ariabox_scheduler_card.js` tipo modulo JavaScript, quindi `type: custom:ariabox-scheduler-card` e `layout: compact` (mini/extended disponibili). Dati mancanti indicati con trattino. Consumi tramite alias YAML o mapping esplicito entities. Non modifica la logica dei comandi. Calendari multipli e logo adattivo Marketplace restano in backlog. Test reale non effettuato.

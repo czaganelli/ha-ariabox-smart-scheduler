@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.3**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.4**.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -9,10 +9,36 @@ Integrazione Home Assistant per la gestione coordinata delle unità climate per 
 - Adaptive Start con campioni ogni 5 minuti e storico persistente; apprendimento predefinito 10 giorni, anticipo massimo 360 minuti (fino a 720), riserva 120 e margine 20.
 - Protezione vacanze con setpoint fisico 17 °C e isteresi ±1 °C.
 - Eco FV: compensazione incrementale 0,5 °C per macchina in funzione dello scambio rete; surplus stabile 5 minuti, incremento ogni 10 minuti, riduzione su importazione stabile 2 minuti ogni 60 secondi.
-- Protezione setpoint e modalità; ciclo 30 secondi.
+- Protezione setpoint e modalità; ciclo 30 secondi. Mantenimento del setpoint anche se la macchina è temporaneamente spenta durante il normale orario del calendario o l'anticipo, se protezione setpoint attiva.
+- Adaptive Start abilitabile/disabilitabile indipendentemente per ciascun gruppo, con opzione generale ancora valida.
 - Solo monitoraggio attivo per default, senza comandi climate.
 - Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
+
+## Controllo continuo setpoint e anticipo per gruppo (0.2.4)
+
+**Mantenimento setpoint:** quando lo scheduler controlla le macchine
+(`enabled: true`, `monitor_only: false`, protezione setpoint attiva),
+durante l'orario lavorativo del calendario o l'anticipo, a ogni ciclo di
+30 secondi controlla il setpoint di ogni `climate` e lo ripristina
+al valore programmato (inverno/estate, con eventuale offset FV).
+La correzione avviene anche se la macchina è temporaneamente spenta,
+**senza accenderla automaticamente per il solo ripristino**.
+L'eventuale protezione vacanze rimane separata e continua a usare
+la propria temperatura di protezione. Non invia correzioni durante
+chiusure, blocchi energetici o fuori orario senza anticipo.
+
+**Anticipo automatico per gruppo:** Impostazioni > Dispositivi e servizi >
+Ariabox Smart Scheduler > Configura > Modifica gruppo > «Anticipo automatico
+accensione». Disattivando l'opzione, il gruppo segue soltanto il calendario,
+mentre gli altri gruppi possono continuare a preriscaldare/preraffrescare.
+L'opzione generale Adaptive Start deve comunque essere abilitata.
+I gruppi esistenti conservano la precedente impostazione predefinita
+di anticipo attivo, finché non viene modificata.
+
+La card riepilogativa espone «Anticipo automatico» e
+«Mantenimento setpoint» per ogni gruppo. Per il collaudo
+testare prima in Solo monitoraggio e verificare le diagnostiche.
 
 ## Installazione
 Installare la cartella custom_components/ariabox_scheduler tramite repository personalizzato di tipo Integrazione oppure manualmente. Riavviare Home Assistant, aggiungere Ariabox Smart Scheduler da Impostazioni > Dispositivi e servizi.

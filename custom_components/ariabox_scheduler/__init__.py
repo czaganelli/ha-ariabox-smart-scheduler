@@ -144,16 +144,16 @@ class Engine:
             advance=False
             next_start=None
             minutes=None
-            if not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and self.val(g['calendar'])=='off':
+            if not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and g.get('adaptive',True) and self.val(g['calendar'])=='off':
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
                     minutes=self.advance(key,mode,avg,base,outdoor,o,now)
                     advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
                     if advance:self.preheat[key]=next_start.isoformat()
-            if active or closed or hard_block:self.preheat.pop(key,None)
+            if active or closed or hard_block or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False)})
+            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'anticipo_automatico':bool(o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(o.get('lock',True) and (active or advance) and not closed and not hard_block)})
             if o.get('monitor_only',True):
                 from homeassistant.util import slugify
                 entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'
@@ -194,6 +194,20 @@ class Engine:
                 self.offset[key]=offset
                 target=base+(offset if winter else -offset)
             else:self.offset.pop(key,None)
+            # Keep the scheduled setpoint even if a unit is currently OFF.
+            # Protection applies on regular working days as well as holidays;
+            # never issue climate commands during monitor-only/closed/blocked
+            # periods (monitor-only already exits above).
+            if ready and len(valid)==len(units) and (active or advance) and not closed and not hard_block and o.get('lock',True):
+                commands=[]
+                for e,st in zip(units,states):
+                    a=st.attributes
+                    value=max(17,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
+                    actual=a.get('temperature')
+                    if actual is None or abs(float(actual)-value)>.05:
+                        commands.append(self.call(e,'set_temperature',temperature=value))
+                if commands and not all(await asyncio.gather(*commands)):
+                    _LOG.warning('Gruppo %s: mantenimento setpoint fallito',key)
             if not want:
                 for e,st in zip(units,states):
                     if st and st.state not in ('off','unknown','unavailable'):await self.call(e,'set_hvac_mode',hvac_mode='off')
@@ -212,7 +226,7 @@ class Engine:
                 a=st.attributes
                 value=max(17,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
                 actual=a.get('temperature')
-                if st.state=='off' or protection or o.get('lock',True) or self.offset.get(key,0):
+                if st.state=='off' or protection or self.offset.get(key,0):
                     if actual is None or abs(float(actual)-value)>.05:commands.append(self.call(e,'set_temperature',temperature=value))
             if commands and not all(await asyncio.gather(*commands)):continue
             starts=[e for e,st in zip(units,states) if st.state=='off']
