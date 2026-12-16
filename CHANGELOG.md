@@ -2,6 +2,15 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.5 — 2026-12-16
+
+- **Abilita/disabilita gruppo** nella configurazione di creazione e modifica. Nuova opzione booleana `enabled`, predefinita `true` anche per i gruppi esistenti.
+- Gruppo disabilitato: ignora il calendario, disabilita anticipo e setpoint maintenance e non applica Eco FV o protezione vacanze. In modalità controllo forza lo spegnimento delle unità già accese, ripetendo il controllo ogni 30 s; in Solo monitoraggio non invia alcun comando.
+- Card riepilogativa: dicitura `DISABILITATO` accanto al nome e indicatore `Gruppo: Disabilitato` nel dettaglio.
+- Nessuna rinomina di gruppi, entità o registri. Le precedenti configurazioni e gli storici vengono mantenuti.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.5)
+
 ## 0.2.4 — 2026-12-16
 
 - **Mantenimento temperatura di lavoro**: durante il calendario attivo e l'eventuale anticipo, con protezione setpoint attiva e scheduler in comando, il setpoint di ogni unità viene verificato e ripristinato ad ogni ciclo (30 s) anche quando la macchina è temporaneamente spenta. Non forza l'ON per il solo ripristino, non interviene fuori orario, durante blocco, chiusura o in Solo monitoraggio.

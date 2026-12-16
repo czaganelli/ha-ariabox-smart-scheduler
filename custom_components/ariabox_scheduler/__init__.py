@@ -140,20 +140,32 @@ class Engine:
             if running:self.group_on.setdefault(key,t);self.group_off.pop(key,None)
             else:self.group_off.setdefault(key,t);self.group_on.pop(key,None)
             base=float((o if g.get('inherit',True) else g).get('winter' if winter else 'summer',20 if winter else 26))
-            active=self.val(g['calendar'])=='on'
+            group_enabled=g.get('enabled',True)
+            active=group_enabled and self.val(g['calendar'])=='on'
             advance=False
             next_start=None
             minutes=None
-            if not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and g.get('adaptive',True) and self.val(g['calendar'])=='off':
+            if group_enabled and not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and g.get('adaptive',True) and self.val(g['calendar'])=='off':
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
                     minutes=self.advance(key,mode,avg,base,outdoor,o,now)
                     advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*self.advance(key,mode,avg,base,outdoor,o,now)
                     if advance:self.preheat[key]=next_start.isoformat()
-            if active or closed or hard_block or not g.get('adaptive',True):self.preheat.pop(key,None)
+            if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'anticipo_automatico':bool(o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(o.get('lock',True) and (active or advance) and not closed and not hard_block)})
+            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(o.get('lock',True) and (active or advance) and not closed and not hard_block)})
+            if not group_enabled:
+                # A disabled group overrides calendar, adaptive start, ECO,
+                # workday setpoint maintenance and vacation protection.
+                # In active control mode, reassert OFF every cycle. In
+                # monitor-only, never send commands to any climate entity.
+                self.offset.pop(key,None)
+                if not o.get('monitor_only',True):
+                    for e,st in zip(units,states):
+                        if st and st.state not in ('off','unknown','unavailable'):
+                            await self.call(e,'set_hvac_mode',hvac_mode='off')
+                continue
             if o.get('monitor_only',True):
                 from homeassistant.util import slugify
                 entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'

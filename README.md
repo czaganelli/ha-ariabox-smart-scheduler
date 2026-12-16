@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.4**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.5**.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -14,6 +14,25 @@ Integrazione Home Assistant per la gestione coordinata delle unità climate per 
 - Solo monitoraggio attivo per default, senza comandi climate.
 - Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
+
+## Abilitazione e spegnimento gruppo (0.2.5)
+
+In **Configura > Crea/Modifica gruppo**, l'opzione
+**Abilita gruppo (OFF se disabilitato)** permette di sospendere
+un reparto senza modificare il calendario. L'opzione è attiva
+per impostazione predefinita e anche per i gruppi già configurati.
+
+Quando un gruppo è disabilitato, lo scheduler:
+- ignora l'attivazione del calendario e non avvia l'anticipo automatico;
+- non applica setpoint, compensazioni FV o protezione vacanze;
+- in modalità controllo automatico spegne le unità in funzione e,
+  ogni 30 secondi, riporta a OFF quelle riaccese manualmente;
+- in modalità Solo monitoraggio non invia comandi, nemmeno OFF.
+
+Il riepilogo dello Scheduler indica chiaramente **DISABILITATO**.
+Riabilitando un gruppo riprende la normale pianificazione: se il
+calendario è attivo potrà tornare ad accendersi.
+Verificare il comportamento sul primo gruppo prima di applicarlo agli altri.
 
 ## Controllo continuo setpoint e anticipo per gruppo (0.2.4)
 
