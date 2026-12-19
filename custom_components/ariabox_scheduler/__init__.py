@@ -1,16 +1,44 @@
 import asyncio
 import logging
 import math
+import voluptuous as vol
+from homeassistant.helpers import config_validation as cv
 from datetime import timedelta
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 DOMAIN='ariabox_scheduler'
+MANUAL_DURATIONS=(0,60,120,240,480)
+MANUAL_START_SCHEMA=vol.Schema({
+    vol.Required('entity_id'):cv.entity_id,
+    vol.Required('duration_minutes'):vol.In(MANUAL_DURATIONS),
+    vol.Required('temperature'):vol.All(vol.Coerce(float),vol.Range(min=10,max=35)),
+})
+MANUAL_STOP_SCHEMA=vol.Schema({vol.Required('entity_id'):cv.entity_id})
+
+async def manual_command(hass,call,start):
+    engines=list(hass.data.get(DOMAIN,{}).values())
+    target=call.data['entity_id']
+    owners=[engine for engine in engines if any(target in group.get('units',[]) for group in engine.entry.options.get('groups',{}).values())]
+    if len(owners)!=1:
+        raise ValueError(f'Ariabox {target}: associarla a un unico gruppo Scheduler')
+    engine=owners[0]
+    if start:
+        await engine.manual_start(target,call.data['duration_minutes'],call.data['temperature'])
+    else:
+        await engine.manual_stop(target)
 _LOG=logging.getLogger(__name__)
 async def async_setup_entry(hass,entry):
     engine=Engine(hass,entry)
     await engine.load()
     hass.data.setdefault(DOMAIN,{})[entry.entry_id]=engine
+    if not hass.services.has_service(DOMAIN,'manual_start'):
+        async def start_manual(call):
+            await manual_command(hass,call,True)
+        async def stop_manual(call):
+            await manual_command(hass,call,False)
+        hass.services.async_register(DOMAIN,'manual_start',start_manual,schema=MANUAL_START_SCHEMA)
+        hass.services.async_register(DOMAIN,'manual_stop',stop_manual,schema=MANUAL_STOP_SCHEMA)
     entry.async_on_unload(async_track_time_interval(hass,engine.tick,timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(reload))
     if not hass.data.get(DOMAIN+"_card_registered"):
@@ -28,6 +56,10 @@ async def async_unload_entry(hass,entry):
     async with engine.lock:
         await engine.store.async_save(engine.history)
         await engine.sim_store.async_save(engine.sim_history)
+        await engine.manual_store.async_save(engine.manual)
+    if not hass.data.get(DOMAIN):
+        hass.services.async_remove(DOMAIN,'manual_start')
+        hass.services.async_remove(DOMAIN,'manual_stop')
     return True
 class Engine:
     def __init__(self,hass,entry):
@@ -35,12 +67,81 @@ class Engine:
         self.off={};self.last_start=0;self.mismatch={};self.offset={};self.last_eco=0;self.high_since=None;self.low_since=None;self.last_level=None
         self.store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
         self.sim_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.simulation")
+        self.manual_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.manual")
+        self.manual={}
         self.sim_history={}
         self.history={};self.last_sample={};self.group_on={};self.group_off={}
         self.events={};self.event_checked={};self.preheat={}
     async def load(self):
         self.history=await self.store.async_load() or {}
         self.sim_history=await self.sim_store.async_load() or {}
+        saved=await self.manual_store.async_load() or {}
+        self.manual={key:value for key,value in saved.items()
+                     if isinstance(value,dict) and (value.get('expires_at') is None or
+                     (dt_util.parse_datetime(value.get('expires_at')) is not None and
+                     dt_util.parse_datetime(value['expires_at'])>dt_util.utcnow()))}
+        self.publish_manual()
+    def manual_group(self,entity_id):
+        return next((g for g in self.entry.options.get('groups',{}).values()
+                     if entity_id in g.get('units',[])),None)
+
+    async def manual_start(self,entity_id,minutes,temperature):
+        async with self.lock:
+            o=self.entry.options
+            group=self.manual_group(entity_id)
+            if group is None:
+                raise ValueError('Ariabox non associata allo Scheduler')
+            if not o.get('enabled',False) or o.get('monitor_only',True) or group.get('monitor_only',False):
+                raise ValueError('Disattivare Solo monitoraggio e abilitare lo Scheduler')
+            if o.get('block') and self.val(o['block'])!='off':
+                raise ValueError('Comando non consentito: blocco energetico attivo')
+            if any(name and self.val(name)!='off' for name in (o.get('closure'),o.get('holiday'))):
+                raise ValueError('Comando non consentito: chiusura o festività attiva')
+            state=self.state(entity_id)
+            if state is None or state.state in ('unknown','unavailable'):
+                raise ValueError('Ariabox non disponibile')
+            temp=max(float(state.attributes.get('min_temp',10)),
+                     min(float(state.attributes.get('max_temp',35)),float(temperature)))
+            now=dt_util.now()
+            day=(now.month,now.day);winter_start=(int(o.get('winter_month',10)),int(o.get('winter_day',15)))
+            summer_start=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
+            winter=(day>=winter_start or day<summer_start) if winter_start>summer_start else winter_start<=day<summer_start
+            mode='heat' if winter else 'cool'
+            if mode not in state.attributes.get('hvac_modes',[]):
+                raise ValueError(f'Modalità {mode} non supportata da {entity_id}')
+            # Set the temperature before switching HVAC, then hand the device
+            # to the override. No retries of potentially unsafe writes.
+            if not await self.call(entity_id,'set_temperature',temperature=temp):
+                raise ValueError('Impossibile impostare la temperatura')
+            if not await self.call(entity_id,'set_hvac_mode',hvac_mode=mode):
+                raise ValueError('Accensione manuale non confermata')
+            self.manual[entity_id]={
+                'started_at':now.isoformat(),
+                'expires_at':(now+timedelta(minutes=minutes)).isoformat() if minutes else None,
+                'temperature':temp,'hvac_mode':mode
+            }
+            await self.manual_store.async_save(self.manual)
+            self.publish_manual()
+
+    async def manual_stop(self,entity_id):
+        async with self.lock:
+            if entity_id not in self.manual:
+                return
+            self.manual.pop(entity_id)
+            await self.manual_store.async_save(self.manual)
+            self.publish_manual()
+            # Resume the normal schedule on the next 30s cycle.
+
+    def publish_manual(self):
+        # Exposed separately from the summary so the Card can obtain fresh
+        # override state as soon as a service command succeeds.
+        self.h.states.async_set(
+            f'sensor.ariabox_scheduler_{self.entry.entry_id}_manuale',
+            str(len(self.manual)),
+            {'friendly_name':'Ariabox Scheduler forzature manuali',
+             'forzature':dict(self.manual)}
+        )
+
     def temperature(self,e):
         try:
             v=float(self.state(e).attributes['current_temperature'])
@@ -120,11 +221,25 @@ class Engine:
                 if not math.isfinite(export):export=None
             except (TypeError,ValueError):pass
         groups=o.get('groups',{})
+        # Expired reservations must release only their own climate entity,
+        # not other devices in the same group.
+        expired=[entity for entity,record in self.manual.items()
+                 if record.get('expires_at') and
+                 (stamp:=dt_util.parse_datetime(record['expires_at'])) is not None
+                 and stamp<=now]
+        if expired:
+            for entity in expired:self.manual.pop(entity,None)
+            self.manual_store.async_delay_save(lambda:self.manual,1)
+        self.publish_manual()
         summary={}
         self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True))})
         if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
-            units=g['units'];states=[self.state(e) for e in units]
+            # An individual override is fully excluded from automatic
+            # switching, setpoint protection, and group running decisions.
+            units=[unit for unit in g['units'] if unit not in self.manual]
+            if not units:continue
+            states=[self.state(e) for e in units]
             valid=[v for e in units if (v:=self.temperature(e)) is not None]
             ready=all(st and st.state not in ('unknown','unavailable') for st in states)
             running=any(st and st.state not in ('off','unknown','unavailable') for st in states)
