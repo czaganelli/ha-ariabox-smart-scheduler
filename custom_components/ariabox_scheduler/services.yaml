@@ -1,0 +1,48 @@
+manual_start:
+  name: Accensione manuale Ariabox
+  description: Esclude una singola Ariabox dal controllo automatico e la accende per la durata indicata.
+  fields:
+    entity_id:
+      name: Ariabox
+      description: Entità climate assegnata a un gruppo dello Smart Scheduler.
+      required: true
+      selector:
+        entity:
+          domain: climate
+    duration_minutes:
+      name: Durata
+      description: "0 = fino a disattivazione; 60, 120, 240, 480 minuti."
+      required: true
+      selector:
+        select:
+          options:
+            - label: Fino a disattivazione
+              value: "0"
+            - label: 1 ora
+              value: "60"
+            - label: 2 ore
+              value: "120"
+            - label: 4 ore
+              value: "240"
+            - label: 8 ore
+              value: "480"
+    temperature:
+      name: Temperatura
+      description: Setpoint da applicare alla Ariabox accesa manualmente.
+      required: true
+      selector:
+        number:
+          min: 10
+          max: 35
+          step: 0.5
+          unit_of_measurement: "°C"
+manual_stop:
+  name: Termina accensione manuale
+  description: Rilascia una singola Ariabox per riportarla sotto il controllo dello Scheduler.
+  fields:
+    entity_id:
+      name: Ariabox
+      required: true
+      selector:
+        entity:
+          domain: climate
