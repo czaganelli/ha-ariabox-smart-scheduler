@@ -2,6 +2,16 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.12 — 2026-12-19
+
+- La temperatura di mantenimento, finora usata soltanto durante chiusure e festività, diventa valida anche quando il calendario del gruppo è `off` (notte, weekend e periodi senza lavoro).
+- In stagione invernale la stessa soglia `vacation_temp` e la stessa isteresi `vacation_hysteresis` governano notte e chiusure; nessuna modifica alle temperature salvate.
+- **Anticipo automatico prioritario:** quando parte il preriscaldamento la protezione Stby si interrompe e il gruppo torna al setpoint lavorativo; nessun avvio fuori orario in presenza di calendario indisponibile, blocco energetico o Solo monitoraggio.
+- Aggiornati `mantenimento_unita` e `mantenimento_dettaglio` per segnalare Stby sia alle Current sia alle Legacy anche quando il calendario lavorativo è spento. Diagnostica specifica per orario lavorativo, anticipo e calendario non disponibile.
+- La configurazione ora descrive l'opzione come **Mantenimento notturno, weekend e vacanze**; nella card riepilogativa dello Scheduler il campo «Antigelo» diventa «Mantenimento».
+- Il setpoint operativo minimo di 17 °C, le soglie/isteresi esistenti, i tempi minimi di ON/OFF e l'esclusione delle forzature manuali sono conservati.
+- Modifica a logica di comando HVAC **da collaudare su un gruppo prima della pubblicazione generale**.
+
 ## 0.2.11 — 2026-12-19
 
 - **Prossima accensione oltre il giorno corrente:** il calendario viene interrogato per i **14 giorni** successivi (in precedenza solo 24 ore); disponibile anche per turni dopo weekend o chiusure.

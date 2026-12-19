@@ -99,7 +99,7 @@
           "eco": "Eco FV abilitato",
           "priority": "Priorità (1 = prima)",
           "start_gap": "Ritardo fra comandi (s)",
-          "vacation_protection": "Protezione vacanze",
+          "vacation_protection": "Mantenimento notturno, weekend e vacanze",
           "vacation_temp": "Temperatura mantenimento",
           "vacation_hysteresis": "Isteresi ± °C",
           "adaptive": "Anticipo automatico accensione",

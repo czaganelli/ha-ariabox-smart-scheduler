@@ -1,6 +1,29 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.11**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.12**.
+
+## Mantenimento notturno e vacanze — 0.2.12
+
+La stessa temperatura configurata finora come temperatura vacanze viene
+usata anche di notte e nei weekend: quando il calendario lavorativo
+del gruppo è `off`, in inverno, lo Scheduler attiva il mantenimento
+minimo usando `vacation_temp` e `vacation_hysteresis` del gruppo.
+Restano validi i casi di chiusure programmate e festività.
+
+Il mantenimento non viene applicato se sono attivi Solo monitoraggio,
+blocco energetico, disabilitazione del gruppo, forzatura manuale della
+singola unità oppure se i calendari richiesti non sono disponibili.
+L'anticipo automatico esclude il mantenimento e prepara la macchina
+alla normale temperatura di lavoro. Lo stato **Stby** viene pubblicato
+per ogni singola unità Current o Legacy in `mantenimento_dettaglio`,
+anche quando la macchina è fisicamente spenta per isteresi.
+
+L'impostazione nell'interfaccia si chiama «Mantenimento notturno,
+weekend e vacanze». Le chiavi esistenti rimangono invariate per
+compatibilità. Il driver usa ancora il setpoint operativo minimo
+di 17 °C per la fase di riscaldamento e la soglia configurata per
+decidere quando accendere/spegnere; verificare il comportamento
+sull'impianto reale prima della release.
 
 ## Prossima accensione e stato Stby — 0.2.11
 
