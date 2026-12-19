@@ -1,6 +1,34 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.8**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.9**.
+
+## Forzatura manuale per singola Ariabox — 0.2.9
+
+La Ariabox Card **1.2.20** permette di attivare una singola unità
+con durata **1, 2, 4, 8 ore o senza scadenza**. La funzione usa i
+servizi `ariabox_scheduler.manual_start` e
+`ariabox_scheduler.manual_stop`. La macchina interessata è esclusa
+dai comandi automatici del suo gruppo, mentre le altre unità
+continuano a seguire normalmente i calendari.
+
+Le forzature sono memorizzate nella memoria persistente di Home
+Assistant; al riavvio vengono ripristinate solo quelle non scadute.
+Alla scadenza o con il comando Termina, la macchina rientra sotto
+il normale controllo dello Scheduler (ciclo di circa 30 secondi).
+Lo stato è visibile sul sensore `sensor.ariabox_scheduler_*_manuale`,
+con l'attributo `forzature`, e nella card di riepilogo.
+
+**Prerequisiti:** Scheduler abilitato, Solo monitoraggio generale
+e del gruppo disattivati; nessun blocco energetico o chiusura
+globale attiva. Le altre Ariabox del reparto non vengono forzate.
+La modalità Manuale può essere attivata anche su un gruppo
+disabilitato, purché lo Scheduler generale sia autorizzato a
+comandare le unità. Nel modello attuale/Legacy si usa la modalità
+stagionale heat/cool e il setpoint attuale della macchina.
+
+**Attenzione:** la forzatura sospende il controllo automatico ma
+non disabilita le protezioni proprie del climatizzatore. Non
+lasciare forzature indefinite senza supervisione.
 
 ## Funzionalità
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
@@ -15,7 +43,7 @@ Integrazione Home Assistant per la gestione coordinata delle unità climate per 
 - Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
 
-## Calendari locali e campi condizionali (0.2.8)
+## Calendari locali e campi condizionali (0.2.9)
 
 Nella configurazione dello Scheduler puoi scegliere un calendario già
 presente oppure spuntare **➕ Crea nuovo calendario locale** e

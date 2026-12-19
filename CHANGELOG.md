@@ -2,6 +2,18 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.9 — 2026-12-19
+
+- **Forzatura manuale individuale** dalla Ariabox Card 1.2.20: servizi Home Assistant `ariabox_scheduler.manual_start` e `ariabox_scheduler.manual_stop`, con durate 1, 2, 4, **8 ore** o senza scadenza.
+- Lo Scheduler esclude la singola unità in forzatura dal controllo automatico e continua a gestire le altre macchine del gruppo.
+- Memorizzazione persistente delle forzature e ripristino dopo il riavvio solo per le forzature ancora valide; alla scadenza torna il controllo automatico entro il normale ciclo di 30 secondi.
+- Blocco dei nuovi comandi manuali quando è attivo Solo monitoraggio generale/di gruppo, Scheduler disabilitato, blocco energetico o chiusura.
+- Stato `sensor.ariabox_scheduler_*_manuale` con attributo `forzature`; riepilogo delle forzature attive nella Scheduler Card.
+- Nessun cambiamento ai nomi di sensori e climate, alla configurazione dei calendari o alla cronologia dei consumi.
+- Richiede collaudo operativo sulle Ariabox reali prima di estendere l'uso.
+
+[Release](https://github.com/czaganelli/ha-ariabox-smart-scheduler/releases/tag/0.2.9)
+
 ## 0.2.8 — 2026-12-16
 
 - Aggiunta creazione guidata di **Calendari locali** per gruppi, chiusure e festività attraverso il config flow ufficiale Home Assistant. Possibilità anche di crearli dal menu dello Scheduler, senza assegnazione immediata.
