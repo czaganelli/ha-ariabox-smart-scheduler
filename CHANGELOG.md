@@ -2,14 +2,14 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
-## 0.2.11 — IN PREPARAZIONE (non pubblicata)
+## 0.2.11 — 2026-12-19
 
 - **Prossima accensione oltre il giorno corrente:** il calendario viene interrogato per i **14 giorni** successivi (in precedenza solo 24 ore); disponibile anche per turni dopo weekend o chiusure.
 - La previsione viene calcolata per i gruppi abilitati anche durante chiusure, blocchi o un evento di calendario attualmente attivo, ma non autorizza nuovi comandi durante quei periodi. In assenza di stima adaptive viene mostrato l'orario programmato.
 - Esposto l'attributo `prossimo_turno` oltre a `prossima_accensione`; il sensore diagnostico espone anche `gruppo` per il riconoscimento affidabile nella card riepilogativa.
 - Card Scheduler: data e ora in formato italiano, visualizzate anche nel layout Mini.
 - **Diagnostica Stby per unità:** nuovo attributo `mantenimento_dettaglio` con `attivo`, `gruppo` e `motivo`, per individuare perché l'indicatore vacanze non appare su Current/Legacy. Rimane disponibile l'elenco `mantenimento_unita` della 0.2.10.
-- Nessun cambiamento intenzionale agli intervalli dei comandi climate, all'isteresi, alle temperature e agli entity_id. Collaudo richiesto prima della pubblicazione.
+- Nessun cambiamento intenzionale agli intervalli dei comandi climate, all'isteresi, alle temperature e agli entity_id. Collaudo sulle macchine reali ancora necessario.
 
 ## 0.2.10 — 2026-12-19
 
