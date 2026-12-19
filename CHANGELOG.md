@@ -2,7 +2,7 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
-## 0.2.12 — IN PREPARAZIONE (non pubblicata)
+## 0.2.12 — 2026-12-19
 
 - La temperatura di mantenimento, finora usata soltanto durante chiusure e festività, diventa valida anche quando il calendario del gruppo è `off` (notte, weekend e periodi senza lavoro).
 - In stagione invernale la stessa soglia `vacation_temp` e la stessa isteresi `vacation_hysteresis` governano notte e chiusure; nessuna modifica alle temperature salvate.
