@@ -152,7 +152,7 @@ class Engine:
         if stamp-self.event_checked.get(calendar,0)>=60:
             self.event_checked[calendar]=stamp
             try:
-                result=await self.h.services.async_call('calendar','get_events',{'entity_id':calendar,'start_date_time':now.isoformat(),'end_date_time':(now+timedelta(hours=24)).isoformat()},blocking=True,return_response=True)
+                result=await self.h.services.async_call('calendar','get_events',{'entity_id':calendar,'start_date_time':now.isoformat(),'end_date_time':(now+timedelta(days=14)).isoformat()},blocking=True,return_response=True)
                 self.events[calendar]=result.get(calendar,{}).get('events',[])
             except Exception:
                 self.events[calendar]=[]
@@ -240,18 +240,41 @@ class Engine:
             and winter and closed and not hard_block
             and all(not e or self.val(e) in ('on', 'off') for e in (closure, holiday))
         )
+        # Publish one status per configured climate so the Card can diagnose
+        # why a Legacy or Current unit does not show the standby indicator.
+        maintenance_detail = {}
+        for group_name, group in groups.items():
+            for entity in group.get('units', []):
+                if entity in self.manual:
+                    reason = 'forzatura manuale'
+                elif not o.get('enabled', False):
+                    reason = 'scheduler disabilitato'
+                elif o.get('monitor_only', True) or group.get('monitor_only', False):
+                    reason = 'solo monitoraggio'
+                elif not group.get('enabled', True):
+                    reason = 'gruppo disabilitato'
+                elif not group.get('vacation_protection', False):
+                    reason = 'protezione vacanze disabilitata'
+                elif not winter:
+                    reason = 'fuori stagione invernale'
+                elif not closed:
+                    reason = 'nessuna chiusura attiva'
+                elif hard_block:
+                    reason = 'blocco energetico'
+                elif not vacation_window:
+                    reason = 'calendario chiusure non valido'
+                else:
+                    reason = 'attivo'
+                maintenance_detail[entity] = {
+                    'gruppo': group_name, 'attivo': reason == 'attivo',
+                    'motivo': reason,
+                }
         maintenance_units = [
-            entity
-            for group in groups.values()
-            if vacation_window
-            and group.get('enabled', True)
-            and not group.get('monitor_only', False)
-            and group.get('vacation_protection', False)
-            for entity in group.get('units', [])
-            if entity not in self.manual
+            entity for entity, item in maintenance_detail.items()
+            if item['attivo']
         ]
         summary={}
-        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True)),'mantenimento_unita':maintenance_units})
+        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True)),'mantenimento_unita':maintenance_units,'mantenimento_dettaglio':maintenance_detail})
         if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             # An individual override is fully excluded from automatic
@@ -280,16 +303,23 @@ class Engine:
             advance=False
             next_start=None
             minutes=None
-            if group_enabled and not active and not closed and not hard_block and avg is not None and o.get('adaptive',True) and g.get('adaptive',True) and self.val(g['calendar'])=='off':
+            # Always calculate the next scheduled event (up to 14 days) when
+            # the group is enabled, including weekends and closure periods.
+            # Only let adaptive start command the units when no closure/block
+            # is active; a forecast never authorizes switching by itself.
+            if group_enabled and self.val(g['calendar']) in ('on', 'off'):
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
-                    minutes=self.advance(key,mode,avg,base,outdoor,{**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}},now)
-                    advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
-                    if advance:self.preheat[key]=next_start.isoformat()
+                    if not active and avg is not None and not closed and not hard_block and o.get('adaptive',True) and g.get('adaptive',True):
+                        minutes=self.advance(key,mode,avg,base,outdoor,{**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}},now)
+                        advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
+                        if advance:self.preheat[key]=next_start.isoformat()
+                    else:
+                        minutes=0
             if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
+            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','gruppo':key,'temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'prossimo_turno':next_start.isoformat() if next_start else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
             if not group_enabled:
                 # Disabling a group removes all automation authority over its
                 # climates. Preserve their current state, including manually
