@@ -1,0 +1,83 @@
+name: Publish release automatically
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "custom_components/ariabox_scheduler/manifest.json"
+      - "CHANGELOG.md"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Read version and cumulative changelog
+        id: metadata
+        env:
+          VERSION_SOURCE: "manifest"
+          VERSION_MANIFEST: "custom_components/ariabox_scheduler/manifest.json"
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          changelog = Path('CHANGELOG.md').read_text(encoding='utf-8')
+          heading = re.search(r'(?m)^##\s+(\d+\.\d+\.\d+)\b[^\n]*\n', changelog)
+          if heading is None:
+              raise SystemExit('Missing version heading in CHANGELOG.md')
+          latest_changelog_version = heading.group(1)
+          if os.environ['VERSION_SOURCE'] == 'manifest':
+              manifest = json.loads(Path(os.environ['VERSION_MANIFEST']).read_text(encoding='utf-8'))
+              version = manifest['version']
+          else:
+              version = latest_changelog_version
+          if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+              raise SystemExit(f'Invalid release version: {version!r}')
+          ready = version == latest_changelog_version
+          with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as output:
+              output.write(f'version={version}\nready={str(ready).lower()}\n')
+          if not ready:
+              print(f'Waiting for matching changelog: manifest {version}, changelog {latest_changelog_version}')
+              raise SystemExit(0)
+          remainder = changelog[heading.end():]
+          next_heading = re.search(r'(?m)^##\s+\d+\.\d+\.\d+\b', remainder)
+          section = remainder[:next_heading.start()] if next_heading else remainder
+          section = re.sub(r'(?m)^\[Release\]\([^\n]+\)\s*$', '', section).strip()
+          if not section:
+              raise SystemExit(f'No release notes for {version}')
+          notes_path = Path(os.environ['RUNNER_TEMP']) / 'ariabox-release-notes.md'
+          notes_path.write_text(section + '\n', encoding='utf-8')
+          print(f'Ready to publish {version} using {notes_path}')
+          PY
+      - name: Publish GitHub release (only if missing)
+        if: steps.metadata.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; no changes made."
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TAG" \
+            --notes-file "$RUNNER_TEMP/ariabox-release-notes.md"
+          echo "Published $RELEASE_TAG"
