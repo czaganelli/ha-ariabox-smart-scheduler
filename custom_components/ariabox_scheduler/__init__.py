@@ -240,18 +240,41 @@ class Engine:
             and winter and closed and not hard_block
             and all(not e or self.val(e) in ('on', 'off') for e in (closure, holiday))
         )
+        # Publish one status per configured climate so the Card can diagnose
+        # why a Legacy or Current unit does not show the standby indicator.
+        maintenance_detail = {}
+        for group_name, group in groups.items():
+            for entity in group.get('units', []):
+                if entity in self.manual:
+                    reason = 'forzatura manuale'
+                elif not o.get('enabled', False):
+                    reason = 'scheduler disabilitato'
+                elif o.get('monitor_only', True) or group.get('monitor_only', False):
+                    reason = 'solo monitoraggio'
+                elif not group.get('enabled', True):
+                    reason = 'gruppo disabilitato'
+                elif not group.get('vacation_protection', False):
+                    reason = 'protezione vacanze disabilitata'
+                elif not winter:
+                    reason = 'fuori stagione invernale'
+                elif not closed:
+                    reason = 'nessuna chiusura attiva'
+                elif hard_block:
+                    reason = 'blocco energetico'
+                elif not vacation_window:
+                    reason = 'calendario chiusure non valido'
+                else:
+                    reason = 'attivo'
+                maintenance_detail[entity] = {
+                    'gruppo': group_name, 'attivo': reason == 'attivo',
+                    'motivo': reason,
+                }
         maintenance_units = [
-            entity
-            for group in groups.values()
-            if vacation_window
-            and group.get('enabled', True)
-            and not group.get('monitor_only', False)
-            and group.get('vacation_protection', False)
-            for entity in group.get('units', [])
-            if entity not in self.manual
+            entity for entity, item in maintenance_detail.items()
+            if item['attivo']
         ]
         summary={}
-        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True)),'mantenimento_unita':maintenance_units})
+        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True)),'mantenimento_unita':maintenance_units,'mantenimento_dettaglio':maintenance_detail})
         if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             # An individual override is fully excluded from automatic
@@ -287,7 +310,7 @@ class Engine:
             if group_enabled and not active and self.val(g['calendar'])=='off':
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
-                    if avg is not None and o.get('adaptive',True) and g.get('adaptive',True):
+                    if avg is not None and not closed and not hard_block and o.get('adaptive',True) and g.get('adaptive',True):
                         minutes=self.advance(key,mode,avg,base,outdoor,{**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}},now)
                         if not closed and not hard_block:
                             advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
