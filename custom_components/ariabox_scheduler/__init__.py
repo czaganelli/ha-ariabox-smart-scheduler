@@ -307,20 +307,19 @@ class Engine:
             # the group is enabled, including weekends and closure periods.
             # Only let adaptive start command the units when no closure/block
             # is active; a forecast never authorizes switching by itself.
-            if group_enabled and not active and self.val(g['calendar'])=='off':
+            if group_enabled and self.val(g['calendar']) in ('on', 'off'):
                 next_start=await self.upcoming(g['calendar'],now)
                 if next_start:
-                    if avg is not None and not closed and not hard_block and o.get('adaptive',True) and g.get('adaptive',True):
+                    if not active and avg is not None and not closed and not hard_block and o.get('adaptive',True) and g.get('adaptive',True):
                         minutes=self.advance(key,mode,avg,base,outdoor,{**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}},now)
-                        if not closed and not hard_block:
-                            advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
-                            if advance:self.preheat[key]=next_start.isoformat()
+                        advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
+                        if advance:self.preheat[key]=next_start.isoformat()
                     else:
                         minutes=0
             if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','gruppo':key,'temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
+            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','gruppo':key,'temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'prossimo_turno':next_start.isoformat() if next_start else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
             if not group_enabled:
                 # Disabling a group removes all automation authority over its
                 # climates. Preserve their current state, including manually
