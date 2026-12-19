@@ -234,10 +234,13 @@ class Engine:
         # Explicit per-climate vacation protection state: independent of the
         # Ariabox driver/model, and excluding individual manual overrides.
         # Use the same closure validation used by the control loop below.
-        vacation_window = (
+        # Winter standby applies outside each group's working calendar
+        # (nights/weekends), as well as during planned closures/holidays.
+        # Missing calendar states must not silently authorize heating.
+        maintenance_window = (
             o.get('enabled', False)
             and not o.get('monitor_only', True)
-            and winter and closed and not hard_block
+            and winter and not hard_block
             and all(not e or self.val(e) in ('on', 'off') for e in (closure, holiday))
         )
         # Publish one status per configured climate so the Card can diagnose
@@ -257,24 +260,37 @@ class Engine:
                     reason = 'protezione vacanze disabilitata'
                 elif not winter:
                     reason = 'fuori stagione invernale'
-                elif not closed:
-                    reason = 'nessuna chiusura attiva'
                 elif hard_block:
                     reason = 'blocco energetico'
-                elif not vacation_window:
+                elif not maintenance_window:
                     reason = 'calendario chiusure non valido'
+                elif not closed and self.val(group.get('calendar')) not in ('on', 'off'):
+                    reason = 'calendario di lavoro non disponibile'
+                elif not closed and self.val(group.get('calendar')) == 'on':
+                    reason = 'orario lavorativo'
                 else:
                     reason = 'attivo'
                 maintenance_detail[entity] = {
                     'gruppo': group_name, 'attivo': reason == 'attivo',
                     'motivo': reason,
                 }
-        maintenance_units = [
-            entity for entity, item in maintenance_detail.items()
-            if item['attivo']
-        ]
-        summary={}
-        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True)),'mantenimento_unita':maintenance_units,'mantenimento_dettaglio':maintenance_detail})
+        def publish_summary():
+            active_units = [
+                entity for entity, item in maintenance_detail.items()
+                if item['attivo']
+            ]
+            self.h.states.async_set(
+                f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo',
+                'disattivato' if disabled else 'monitoraggio' if o.get('monitor_only', True) else 'attivo',
+                {'friendly_name': 'Ariabox Scheduler riepilogo', 'stagione': mode,
+                 'temperatura_esterna': outdoor, 'surplus_kw': export,
+                 'chiusura': closed, 'blocco': hard_block, 'gruppi': groups,
+                 'learning_days': o.get('learning_days', 10),
+                 'monitoraggio_generale': bool(o.get('monitor_only', True)),
+                 'mantenimento_unita': active_units,
+                 'mantenimento_dettaglio': maintenance_detail}
+            )
+        publish_summary()
         if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             # An individual override is fully excluded from automatic
@@ -316,6 +332,14 @@ class Engine:
                         if advance:self.preheat[key]=next_start.isoformat()
                     else:
                         minutes=0
+            # Preheat takes precedence over night-time maintenance. A closure
+            # continues to take precedence even during calendar working hours.
+            if advance and not closed:
+                for entity in g['units']:
+                    detail = maintenance_detail.get(entity)
+                    if detail and detail['attivo']:
+                        detail['attivo'] = False
+                        detail['motivo'] = 'anticipo automatico'
             if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
@@ -339,7 +363,15 @@ class Engine:
                 last=records[-1] if records else {}
                 self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_ultima_accensione_simulata',last.get('accensione_simulata','unknown'),{'friendly_name':f'Ariabox {key} ultima accensione simulata','device_class':'timestamp',**last,'storico':records[-30:]})
                 continue
-            protection=closed and all(not e or self.val(e) in ('on','off') for e in (closure,holiday)) and winter and g.get('vacation_protection',False) and not hard_block
+            # The same winter maintenance threshold is used during night and
+            # weekend off-hours and during closures/holidays. It must not
+            # interfere with scheduled work or adaptive preheating.
+            protection = (
+                maintenance_window
+                and group_enabled and not group_monitor
+                and g.get('vacation_protection', False)
+                and (closed or (self.val(g['calendar']) == 'off' and not advance))
+            )
             want=False;target=base
             if protection:
                 target=17
@@ -408,3 +440,6 @@ class Engine:
                     if i:await asyncio.sleep(delay)
                     await self.call(e,'set_hvac_mode',hvac_mode=mode)
             else:await asyncio.gather(*(self.call(e,'set_hvac_mode',hvac_mode=mode) for e in starts))
+        # Refresh the summary after adaptive-start decisions so the per-unit
+        # Stby indicator cannot incorrectly remain active during preheating.
+        publish_summary()
