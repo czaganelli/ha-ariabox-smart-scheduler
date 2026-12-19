@@ -2,6 +2,14 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.10 — 2026-12-19
+
+- **Mantenimento per unità:** aggiunto al sensore `sensor.ariabox_scheduler_*_riepilogo` l'attributo `mantenimento_unita`, elenco dei climate con protezione vacanze effettivamente applicabile.
+- Stato calcolato direttamente dallo Scheduler indipendentemente dal modello Current/Legacy, tenendo conto di stagione, chiusure, blocchi, abilitazione e monitoraggio del gruppo, e forzature manuali individuali.
+- La Card 1.2.23 può leggere il dato senza dedurre il mantenimento dalle impostazioni. Nessun cambiamento ai comandi Modbus, alle temperature e ai setpoint delle macchine.
+- La nuova indicazione segnala la modalità di protezione, non necessariamente il funzionamento del compressore.
+- Collaudo sulle macchine reali ancora da eseguire.
+
 ## 0.2.9 — 2026-12-19
 
 - **Forzatura manuale individuale** dalla Ariabox Card 1.2.20: servizi Home Assistant `ariabox_scheduler.manual_start` e `ariabox_scheduler.manual_stop`, con durate 1, 2, 4, **8 ore** o senza scadenza.
