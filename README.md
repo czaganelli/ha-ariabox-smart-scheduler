@@ -1,8 +1,8 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.11**. Versione 0.2.12 in preparazione su ramo separato.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.12**.
 
-## Mantenimento notturno e vacanze — 0.2.12 in preparazione
+## Mantenimento notturno e vacanze — 0.2.12
 
 La stessa temperatura configurata finora come temperatura vacanze viene
 usata anche di notte e nei weekend: quando il calendario lavorativo
