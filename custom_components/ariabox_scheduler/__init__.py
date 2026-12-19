@@ -231,8 +231,27 @@ class Engine:
             for entity in expired:self.manual.pop(entity,None)
             self.manual_store.async_delay_save(lambda:self.manual,1)
         self.publish_manual()
+        # Explicit per-climate vacation protection state: independent of the
+        # Ariabox driver/model, and excluding individual manual overrides.
+        # Use the same closure validation used by the control loop below.
+        vacation_window = (
+            o.get('enabled', False)
+            and not o.get('monitor_only', True)
+            and winter and closed and not hard_block
+            and all(not e or self.val(e) in ('on', 'off') for e in (closure, holiday))
+        )
+        maintenance_units = [
+            entity
+            for group in groups.values()
+            if vacation_window
+            and group.get('enabled', True)
+            and not group.get('monitor_only', False)
+            and group.get('vacation_protection', False)
+            for entity in group.get('units', [])
+            if entity not in self.manual
+        ]
         summary={}
-        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True))})
+        self.h.states.async_set(f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo','disattivato' if disabled else 'monitoraggio' if o.get('monitor_only',True) else 'attivo',{'friendly_name':'Ariabox Scheduler riepilogo','stagione':mode,'temperatura_esterna':outdoor,'surplus_kw':export,'chiusura':closed,'blocco':hard_block,'gruppi':groups,'learning_days':o.get('learning_days',10),'monitoraggio_generale':bool(o.get('monitor_only',True)),'mantenimento_unita':maintenance_units})
         if disabled:return
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             # An individual override is fully excluded from automatic
