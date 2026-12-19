@@ -1,6 +1,22 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Release documentata: **0.2.9**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione nel ramo main: **0.2.10**.
+
+## Indicatore mantenimento per unità — 0.2.10
+
+Il sensore `sensor.ariabox_scheduler_*_riepilogo` pubblica l'attributo
+`mantenimento_unita`, un elenco degli `entity_id` climate per i quali
+lo Scheduler applica la protezione vacanze invernale. Il dato vale per
+Ariabox Current, Legacy e altri climate supportati senza differenze
+di driver. Il controllo riflette chiusura/festività valida, stagione,
+abilitazione del gruppo, protezione vacanze, stato operativo dello
+Scheduler e assenza di forzatura manuale sull'unità.
+
+La Card 1.2.23+ usa questo attributo per mostrare «Mantenimento»
+prima di ON/OFF. L'elenco descrive la modalità applicabile e non
+garantisce che la macchina sia fisicamente in funzione: il controllo
+può lasciarla spenta in base alla temperatura e all'isteresi.
+Non vengono modificati i comandi Modbus o le temperature.
 
 ## Forzatura manuale per singola Ariabox — 0.2.9
 
