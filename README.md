@@ -1,8 +1,8 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.10**. Preparazione della **0.2.11** in ramo separato.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.11**.
 
-## Prossima accensione e stato Stby — 0.2.11 in preparazione
+## Prossima accensione e stato Stby — 0.2.11
 
 La ricerca del prossimo evento dei calendari di reparto viene estesa
 da 24 ore a **14 giorni**, per poter mostrare data e ora della prossima
@@ -23,7 +23,7 @@ Quando una Legacy non mostra «Stby», l'attributo identifica se
 la causa è il monitoraggio, la protezione vacanze disabilitata,
 una forzatura manuale, o un'altra condizione. Non viene attivata
 la spia per una macchina che non sia effettivamente in protezione
-vacanze. Questa versione non è ancora una release.
+vacanze. Verificare su impianti reali dopo l'aggiornamento.
 
 ## Indicatore mantenimento per unità — 0.2.10
 
