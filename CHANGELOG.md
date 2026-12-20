@@ -2,6 +2,12 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.13 — IN PREPARAZIONE (non pubblicata)
+
+- Card riepilogativa Smart Scheduler: la durata dell'anticipo automatico ora è preceduta dall'etichetta **Anticipo:** (ad es. `Anticipo: 120 min`).
+- Se la stima non è disponibile, viene mostrato `Anticipo: —` senza minuti.
+- Modifica esclusivamente grafica: invariati il calcolo dell'anticipo, i calendari, i comandi HVAC e la programmazione.
+
 ## 0.2.12 — 2026-12-19
 
 - La temperatura di mantenimento, finora usata soltanto durante chiusure e festività, diventa valida anche quando il calendario del gruppo è `off` (notte, weekend e periodi senza lavoro).
