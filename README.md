@@ -2,6 +2,13 @@
 
 Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.12**.
 
+## Etichetta dell'anticipo — 0.2.13 in preparazione
+
+Nella card riepilogativa, accanto alla temperatura media e al setpoint
+del gruppo, il tempo calcolato prima dell'accensione viene presentato come
+**Anticipo: 120 min** invece di **120 min**. La modifica è soltanto
+visiva e sarà inclusa nella prossima release; nessun cambiamento ai comandi.
+
 ## Mantenimento notturno e vacanze — 0.2.12
 
 La stessa temperatura configurata finora come temperatura vacanze viene
