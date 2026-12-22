@@ -156,11 +156,12 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.climate(A,13)
         await self.tick()
         self.assertIn((A,16),self.calls)
-        self.assertIn((B,17),self.calls)
+        self.assertNotIn((B,17),self.calls)
+        self.assertTrue(all(call[0]!=B for call in self.calls))
         self.states.async_set(CAL,'on',{})
         await self.tick()
         self.assertIn((A,19),self.calls)
-        self.assertIn((B,19),self.calls)
+        self.assertIn((B,'heat'),self.calls)
         self.assertEqual(self.phase[A]['fase'],'normale')
 
     async def test_failed_write_does_not_start_wrong_unit(self):
@@ -237,3 +238,45 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.assertLess(plans[A]['temperatura_avvio_stimata'],19)
         self.assertGreater(plans[A]['anticipo_minuti'],0)
         self.assertFalse(self.calls)
+
+    async def test_standby_threshold_is_shared_but_start_is_individual(self):
+        # Common group threshold 15 +/- 1: only A is <= 14, not B.
+        self.shift=self.now+timedelta(hours=12)
+        self.climate(A,13)
+        self.climate(B,18)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,16),(A,'heat')])
+        self.assertEqual(self.phase[A]['fase'],'mantenimento')
+        self.assertEqual(self.phase[B]['fase'],'stby')
+        self.assertTrue(self.phase[B]['attivo'])
+
+    async def test_standby_hysteresis_is_individual_on_and_off(self):
+        self.shift=self.now+timedelta(hours=12)
+        self.options['min_on']=0
+        # A is running and below 16; B is off and below 14.
+        self.climate(A,15.5,'heat',16)
+        self.climate(B,13)
+        await self.tick()
+        self.assertTrue(all(call[0]!=A for call in self.calls))
+        self.assertIn((B,17),self.calls)
+        self.assertIn((B,'heat'),self.calls)
+        # When A reaches 16, only A stops; B at 15.5 stays on.
+        self.climate(A,16,'heat',16)
+        self.climate(B,15.5,'heat',17)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'off')])
+        self.assertEqual(self.phase[B]['fase'],'mantenimento')
+
+    async def test_standby_respects_minimum_on_time_individually(self):
+        import time
+        self.shift=self.now+timedelta(hours=12)
+        self.options['min_on']=900
+        self.climate(A,16.5,'heat',16)
+        self.climate(B,18,'off',17)
+        await self.tick()
+        # A would normally stop at 16, but a recent start holds it on.
+        self.assertFalse(self.calls)
+        self.engine.unit_on[A]=time.monotonic()-1000
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'off')])
+        self.assertTrue(all(call[0]!=B for call in self.calls))
