@@ -1,8 +1,10 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.14**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.15**.
 
-## Anticipo invernale — in collaudo
+## Anticipo invernale — 0.2.15
+
+Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina web. La scheda è inclusa nello Scheduler. Non serve modificare lo YAML né azzerare lo storico.
 
 Per ogni reparto, lo Scheduler rilegge lo storico già raccolto e stima due grandezze distinte.
 
