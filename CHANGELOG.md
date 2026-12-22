@@ -2,6 +2,17 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.13 — 2026-12-22
+
+- Card riepilogativa Smart Scheduler: la durata dell'anticipo automatico ora è preceduta dall'etichetta **Anticipo:** (ad es. `Anticipo: 120 min`).
+- Se la stima non è disponibile, viene mostrato `Anticipo: —` senza minuti.
+- **Caricamento automatico della Smart Scheduler Card:** il componente registra da sé il file JavaScript nel frontend e rimane disponibile fra le schede personalizzate senza inserire una risorsa manuale. URL versionato e rimozione alla disinstallazione.
+- **Diagnostica autonoma per gruppo:** stato calendario, ultimo aggiornamento, anomalie di disponibilità e letture, blocchi, solo monitoraggio, forzature, mantenimento, campioni apprendimento, soglie, temperatura minima/massima, previsione e turno successivo.
+- **Dettaglio singole Ariabox:** modalità, azione HVAC, ventola, temperatura ambiente, setpoint, minimo operativo, stato Stby e ragione di esclusione, consumo se disponibile, ultima variazione; selezionando la macchina si apre la relativa finestra Home Assistant.
+- **Mantenimento Current/Legacy:** durante il mantenimento invernale il setpoint operativo minimo è 16 °C per una Current e 17 °C per una Legacy, rispettando il minimo dell'entità `climate` e senza cambiare la soglia configurabile di riavvio.
+- Compatibile con driver Ariabox 0.5.25 che espone esplicitamente il minimo Current di 16 °C. Restano invariati i registri Modbus e i parametri di calendario, previsione ed energia.
+- **Validare in Home Assistant:** il caricamento automatico del frontend va verificato nell'installazione reale. In presenza di una precedente risorsa Lovelace `/ariabox_scheduler_card.js` aggiunta manualmente, rimuoverla per evitare un doppio caricamento.
+
 ## 0.2.12 — 2026-12-19
 
 - La temperatura di mantenimento, finora usata soltanto durante chiusure e festività, diventa valida anche quando il calendario del gruppo è `off` (notte, weekend e periodi senza lavoro).

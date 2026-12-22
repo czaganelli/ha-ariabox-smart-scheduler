@@ -1,12 +1,14 @@
 {
   "domain": "ariabox_scheduler",
   "name": "Ariabox Smart Scheduler",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "config_flow": true,
   "iot_class": "local_polling",
   "dependencies": [
     "climate",
-    "calendar"
+    "calendar",
+    "frontend",
+    "http"
   ],
   "codeowners": []
 }
