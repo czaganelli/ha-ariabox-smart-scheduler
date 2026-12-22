@@ -38,7 +38,7 @@ class AriaboxSchedulerCard extends HTMLElement {
     'button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%;padding:0}.on{color:var(--success-color,#27934b)}'+
     '.warn{color:var(--warning-color,#c78a00)}.history{font-size:12px;line-height:1.6}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
     '.unit .row{align-items:flex-start}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
-    '.info{border-left-color:var(--divider-color)}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
+    '.info{border-left-color:var(--divider-color)}.unit-link{font:inherit;text-align:left;width:auto;text-decoration:underline;text-decoration-style:dotted}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
     '</style>';
   let body='<header><span>ARIABOX <small>Smart Scheduler</small></span><span class="'+(root?.state==='attivo'?'on':'warn')+'">'+esc(root?.state||'In attesa di dati')+'</span></header>';
   if(!root){
@@ -104,9 +104,13 @@ class AriaboxSchedulerCard extends HTMLElement {
      const state=st?.state||'non disponibile';
      const label=p.friendly_name||entity;
      const minTemp=Math.max(16,Number(p.min_temp??17));
-     unitDetails+='<div class="unit"><div class="row"><b>'+esc(label)+'</b><b class="'+(running(entity)?'on':'')+'">'+esc(state)+'</b></div>'+
+     const power=energy(entity,'power'),totalEnergy=energy(entity,'energy');
+     unitDetails+='<div class="unit"><div class="row"><button class="unit-link" data-entity="'+esc(entity)+'">'+esc(label)+'</button><b class="'+(running(entity)?'on':'')+'">'+esc(state)+'</b></div>'+
        '<small>'+esc(entity)+'</small>'+
        '<small>Ambiente: '+num(p.current_temperature)+' °C · Setpoint: '+num(p.temperature)+' °C · Minimo operativo: '+(numeric(minTemp)?num(minTemp)+' °C':'—')+'</small>'+
+       '<small>Azione HVAC: '+esc(p.hvac_action||'—')+' · Ventola: '+esc(p.fan_mode||'—')+'</small>'+
+       '<small>Potenza: '+(power===null?'—':num(power,2)+' kW')+' · Energia: '+(totalEnergy===null?'—':num(totalEnergy,0)+' kWh')+'</small>'+
+       '<small>Ultima variazione: '+date(st?.last_updated)+'</small>'+
        '<small>Stby: '+esc(m?m.attivo?'attivo':m.motivo:'nessun dato diagnostico')+
        (override?' · Forzatura fino a '+esc(override.expires_at?date(override.expires_at):'termine manuale'):'')+'</small></div>';
     }
@@ -139,6 +143,11 @@ class AriaboxSchedulerCard extends HTMLElement {
   this.shadowRoot.innerHTML=cardStyles+'<ha-card>'+body+'</ha-card>';
   this.shadowRoot.querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>{
    const key=button.dataset.group;this.open.has(key)?this.open.delete(key):this.open.add(key);this.render();
+  });
+  this.shadowRoot.querySelectorAll('[data-entity]').forEach(button=>button.onclick=()=>{
+   this.dispatchEvent(new CustomEvent('hass-more-info',{
+    detail:{entityId:button.dataset.entity},bubbles:true,composed:true
+   }));
   });
  }
 }
