@@ -2,7 +2,7 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
-## 0.2.13 — IN PREPARAZIONE (non pubblicata)
+## 0.2.13 — 2026-12-22
 
 - Card riepilogativa Smart Scheduler: la durata dell'anticipo automatico ora è preceduta dall'etichetta **Anticipo:** (ad es. `Anticipo: 120 min`).
 - Se la stima non è disponibile, viene mostrato `Anticipo: —` senza minuti.
