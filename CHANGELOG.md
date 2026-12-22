@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.19 — 2026-12-22
+
+- Corretta la previsione della 0.2.18 che poteva mostrare un turno festivo e avviare il preriscaldamento la sera precedente. Lo Scheduler verifica i calendari di festività e chiusure nei prossimi 14 giorni.
+- I turni interamente coperti vengono esclusi. Per una chiusura parziale all’inizio del turno, la prima accensione utile è alla riapertura. L’anticipo del turno successivo rispetta la fine della chiusura.
+- La scheda mostra il prossimo turno utile, il numero di turni esclusi e gli eventuali errori di lettura. Se un calendario necessario non è leggibile, l’anticipo viene sospeso.
+- Restano invariati il mantenimento Stby individuale, le impostazioni e lo storico. Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina.
+
 ## 0.2.18 — 2026-12-22
 
 - Corretto il mantenimento invernale della 0.2.17. Prima il sensore più freddo poteva far accendere tutte le Ariabox in Stby. Ora ogni macchina si accende e si spegne in base alla propria temperatura ambiente e al proprio stato.
