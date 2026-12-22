@@ -1,8 +1,8 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.12**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.13**.
 
-## Card installata automaticamente e diagnostica — 0.2.13 in preparazione
+## Card installata automaticamente e diagnostica — 0.2.13
 
 La card `ariabox-scheduler-card` è fornita all'interno dell'integrazione e
 registrata automaticamente nel frontend dopo il riavvio Home Assistant.
@@ -28,12 +28,12 @@ Lo Scheduler rispetta questo minimo nei comandi di mantenimento; il driver
 Ariabox 0.5.25 pubblica il minimo Current corretto nel climate.
 Non cambia la temperatura soglia di mantenimento configurata.
 
-## Etichetta dell'anticipo — 0.2.13 in preparazione
+## Etichetta dell'anticipo — 0.2.13
 
 Nella card riepilogativa, accanto alla temperatura media e al setpoint
 del gruppo, il tempo calcolato prima dell'accensione viene presentato come
-**Anticipo: 120 min** invece di **120 min**. La modifica è soltanto
-visiva e sarà inclusa nella prossima release; nessun cambiamento ai comandi.
+**Anticipo: 120 min** invece di **120 min**. La dicitura è una modifica soltanto visiva: il calcolo dell'anticipo
+rimane invariato.
 
 ## Mantenimento notturno e vacanze — 0.2.12
 
@@ -53,10 +53,9 @@ anche quando la macchina è fisicamente spenta per isteresi.
 
 L'impostazione nell'interfaccia si chiama «Mantenimento notturno,
 weekend e vacanze». Le chiavi esistenti rimangono invariate per
-compatibilità. Il driver usa ancora il setpoint operativo minimo
-di 17 °C per la fase di riscaldamento e la soglia configurata per
-decidere quando accendere/spegnere; verificare il comportamento
-sull'impianto reale prima della release.
+compatibilità. Nella 0.2.13 il setpoint minimo di mantenimento è 16 °C per
+le Current e 17 °C per le Legacy. La soglia configurata continua a decidere
+quando accendere e spegnere; verificare il comportamento sull'impianto reale.
 
 ## Prossima accensione e stato Stby — 0.2.11
 
@@ -284,7 +283,7 @@ I nomi sopra sono esempi: usare gli ID reali dell'impianto. Un `climate` può ap
 
 ## Esempi di dashboard Lovelace
 
-Dopo il riavvio aggiungere la risorsa JavaScript `/ariabox_scheduler_card.js` come modulo.
+Dalla 0.2.13, dopo il riavvio la card è disponibile automaticamente: **non** aggiungere una seconda risorsa JavaScript. Se la risorsa era già stata inserita in precedenza, eliminarla da Impostazioni → Dashboard → Risorse.
 
 **Vista Compact:**
 
