@@ -70,8 +70,8 @@ def _median(observations, minimum):
             return value
 
 
-def learn(samples, now, target, outdoor, days, *, provisional=False):
-    """Measure whole recoveries and passive cooling separately, in hours."""
+def observations(samples, now, target, days):
+    """Extract completed runs independently of the current outdoor reading."""
     heating, cooling = [], []
     intervals = 0
     last_off = None
@@ -98,23 +98,43 @@ def learn(samples, now, target, outdoor, days, *, provisional=False):
         hours = (run[-1][0]-start)/3600
         readings = [s[3] for s in run if isinstance(s[3], (int, float)) and isfinite(s[3])]
         external = mean(readings) if readings else None
-        weight = 1/(1+(now-run[-1][0])/86400)
-        if external is not None and outdoor is not None:
-            weight /= 1+abs(external-outdoor)/5
-        # A single run must not outweigh two other runs.
-        weight = 1 + 0.9*weight
         if mode == 'heat':
-            heating.append(((target-first)/hours, weight))
+            heating.append(((target-first)/hours, run[-1][0], external))
             intervals += len(run)-1
         elif (len(readings) >= len(run)*0.8 and first-external >= 2
               and run[-1][1] > external):
             # Also keep stable or warming off periods as zero net loss.
             k = max(0, log((first-external)/(run[-1][1]-external))/hours)
-            cooling.append((k, weight))
-    # Provisional rates are only for blend(), never directly for plan().
+            cooling.append((k, run[-1][0], external))
+    return heating, cooling, intervals
+
+
+def _weighted(rows, now, outdoor, minimum):
+    if len(rows) < minimum:
+        return None
+    weighted = []
+    for value, end, external in rows:
+        weight = 1/(1+(now-end)/86400)
+        if external is not None and outdoor is not None:
+            weight /= 1+abs(external-outdoor)/5
+        # A single run must not outweigh two other runs.
+        weight = 1 + 0.9*weight
+        weighted.append((value, weight))
+    return _median(weighted, minimum)
+
+
+def estimate(runs, now, outdoor, *, provisional=False):
+    """Reweight existing observations when the weather changes."""
+    heating, cooling, intervals = runs
     minimum = 1 if provisional else MIN_RUNS
-    return WinterModel(_median(heating, minimum), _median(cooling, minimum),
+    return WinterModel(_weighted(heating, now, outdoor, minimum),
+                       _weighted(cooling, now, outdoor, minimum),
                        len(heating), len(cooling), intervals)
+
+
+def learn(samples, now, target, outdoor, days, *, provisional=False):
+    return estimate(observations(samples, now, target, days), now, outdoor,
+                    provisional=provisional)
 
 
 def plan(model, temp, target, outdoor, options, idle_minutes, floor=None):

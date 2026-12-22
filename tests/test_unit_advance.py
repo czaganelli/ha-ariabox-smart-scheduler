@@ -387,3 +387,102 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.engine.preheat)
         self.assertIsNone(plans[A]['prossima_accensione'])
         self.assertIsNone(plans[B]['prossima_accensione'])
+
+    async def test_gap_is_local_and_block_is_rechecked(self):
+        import time
+        third='climate.other'
+        self.climate(third,16)
+        self.group['start_gap']=30
+        self.options['groups']['Other']=dict(self.group,units=[third])
+        self.states.async_set(CAL,'on',{})
+        self.addCleanup(self.engine.cancel_wakeup)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'heat'),(third,'heat')])
+        self.assertIsNotNone(self.engine.wakeup)
+        self.engine.last_start['Officina']=time.monotonic()-31
+        self.states.async_set('sensor.lock','on',{})
+        await self.tick()
+        self.assertNotIn((B,'heat'),self.calls)
+        self.assertIsNone(self.engine.wakeup)
+
+    async def test_wakeup_runs_and_respects_gap(self):
+        import asyncio
+        import time
+        self.group['start_gap']=0.05
+        self.states.async_set(CAL,'on',{})
+        self.engine.h.async_create_task=asyncio.create_task
+        self.addCleanup(self.engine.cancel_wakeup)
+        await self.engine.tick(None)
+        self.assertEqual(self.calls,[(A,'heat')])
+        first=self.engine.last_start['Officina']
+        async with asyncio.timeout(2):
+            while (B,'heat') not in self.calls:
+                await asyncio.sleep(.01)
+        self.assertGreaterEqual(self.engine.last_start['Officina']-first,.05)
+        self.assertIsNone(self.engine.wakeup)
+        self.assertEqual(self.calls,[(A,'heat'),(B,'heat')])
+
+    async def test_gap_rechecks_manual_and_holiday(self):
+        self.group['start_gap']=10
+        self.states.async_set(CAL,'on',{})
+        async def events(calendar, now):
+            return []
+        self.engine.calendar_events=events
+        self.options['holiday']='calendar.closed'
+        self.states.async_set('calendar.closed','off',{})
+        self.addCleanup(self.engine.cancel_wakeup)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'heat')])
+        self.engine.last_start['Officina']-=20
+        self.engine.manual[B]={'expires_at':None}
+        await self.tick()
+        self.assertNotIn((B,'heat'),self.calls)
+        self.engine.manual.clear()
+        self.states.async_set('calendar.closed','on',{})
+        await self.tick()
+        self.assertNotIn((B,'heat'),self.calls)
+
+    async def test_delay_only_for_continuous_setpoint_mismatch(self):
+        self.options.update(lock_delay=120,lock=True)
+        self.states.async_set(CAL,'on',{})
+        self.climate(A,18,'heat',21)
+        self.climate(B,17,'off',17)
+        await self.tick()
+        self.assertEqual(self.calls,[(B,19),(B,'heat')])
+        since=self.engine.restore_since[A][1]
+        self.engine.restore_since[A]=(19,since-119)
+        await self.tick()
+        self.assertFalse(self.calls)
+        self.climate(A,18,'heat',19)
+        await self.tick()
+        self.assertNotIn(A,self.engine.restore_since)
+        self.climate(A,18,'heat',21)
+        await self.tick()
+        self.assertFalse(self.calls)
+        self.engine.restore_since[A]=(19,since-121)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,19)])
+        self.options['lock_delay']=0
+        self.climate(A,18,'heat',21)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,19)])
+
+    async def test_weather_reweights_without_reparsing_history(self):
+        module=sys.modules[self.engine.__class__.__module__]
+        with patch.object(module,'observations',wraps=module.observations) as collect:
+            for outdoor in (5,6,7,None):
+                self.engine.winter_model(A,self.now,19,outdoor,10)
+            self.assertEqual(collect.call_count,1)
+            self.engine.winter_model(A,self.now,20,7,10)
+            self.engine.winter_model(A,self.now+timedelta(minutes=5),20,7,10)
+            self.assertEqual(collect.call_count,3)
+
+    async def test_preheat_transition_ignores_restore_delay(self):
+        self.options.update(lock_delay=600,lock=True)
+        self.climate(A,16,'heat',16)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,19)])
+        self.assertEqual(self.phase[A]['fase'],'anticipo')
+        self.climate(A,17,'heat',21)
+        await self.tick()
+        self.assertFalse(self.calls)
