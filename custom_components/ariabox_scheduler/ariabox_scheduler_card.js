@@ -77,6 +77,14 @@ class AriaboxSchedulerCard extends HTMLElement {
     if(!dg)reasons.push('Sensore diagnostico del gruppo non trovato: controllare il primo ciclo Scheduler.');
     if(dg?.last_updated&&Date.now()-Date.parse(dg.last_updated)>180000)reasons.push('Diagnostica non aggiornata da oltre tre minuti: controllare registro eventi e Scheduler.');
     if(manual.length)reasons.push('Forzature manuali attive su '+manual.length+' unità: quelle macchine sono escluse dal controllo automatico.');
+    const allManual=us.length>0&&manual.length===us.length;
+    const estimate=allManual?null:d.anticipo_minuti;
+    const why=allManual?'Tutte le unità sono in modalità manuale':d.motivo_anticipo;
+    const duration=numeric(estimate)?num(estimate,Number(estimate)>0&&Number(estimate)<1?1:0)+' min':'—';
+    const rate=numeric(d.velocita_appresa_ora)?num(d.velocita_appresa_ora,2)+' °C/h':'—';
+    const rateLabel=a.stagione==='cool'?'Raffrescamento appreso':'Riscaldamento appreso';
+    const forecast=allManual||a.chiusura||a.blocco?null:d.prossima_accensione;
+    const nextShift=allManual?null:d.prossimo_turno;
     const extendedMetrics='<div class="grid">'+
        show('Stato del gruppo',ds)+
        show('Calendario lavoro',g.calendar||'Non configurato')+
@@ -94,8 +102,8 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('Offset FV',num(d.offset_fv)+' °C')+
        show('Anticipo automatico',d.anticipo_automatico===false?'Disabilitato':'Abilitato')+
        show('Mantenimento setpoint',d.mantenimento_setpoint?'Attivo':'Non attivo')+
-       show('Turno successivo',date(d.prossimo_turno))+
-       show('Accensione prevista',date(d.prossima_accensione))+
+       show('Calcolo anticipo',why||'—')+
+       show('Intervalli validi',d.intervalli_validi??'—')+
        show('Disponibilità gruppo',d.disponibile===true?'OK':d.disponibile===false?'Controllare UTA':'—')+
        '</div>';
     let unitDetails='';
@@ -118,15 +126,18 @@ class AriaboxSchedulerCard extends HTMLElement {
        (g.enabled===false?' · DISABILITATO':(a.monitoraggio_generale||g.monitor_only===true)?' · SOLO MONITORAGGIO':'')+
        '</b><span class="'+(on?'on':'')+'">'+on+'/'+us.length+' ON '+(open?'▾':'▸')+'</span></span></button>'+
        '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
-       '<small>Anticipo: '+num(d.anticipo_minuti,0)+(numeric(d.anticipo_minuti)?' min':'')+'</small></div>'+
-       '<small>Prossima accensione: '+date(d.prossima_accensione||d.prossimo_turno)+'</small>'+
+       '<small>Anticipo stimato: '+duration+'</small></div>'+
+       '<small>Prossimo turno: '+date(nextShift)+'</small>'+
+       '<small>Accensione prevista: '+date(forecast)+'</small>'+
+       '<small>'+rateLabel+': '+rate+'</small>'+
+       (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':'')+
        (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
        (reasons.length?'<small class="warn">'+reasons.length+' segnalazioni: espandi il gruppo per i dettagli</small>':'');
     if(open){
      let notes=reasons.map(x=>flag(x,true)).join('');
      if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
      if(!d.prossimo_turno)notes+=flag('Nessun turno futuro disponibile nei prossimi 14 giorni; controllare gli eventi del calendario.');
-     if(numeric(d.campioni)&&Number(d.campioni)<6&&d.anticipo_automatico!==false)notes+=flag('Apprendimento ancora limitato: l’anticipo può utilizzare il valore iniziale.',false);
+     if(numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
      if(a.chiusura)notes+=flag('Chiusura attiva: il mantenimento invernale può intervenire alla soglia configurata.',false);
      body+=groupSummary+'<div class="details">'+
        '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+
