@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.18 — 2026-12-22
+
+- Corretto il mantenimento invernale della 0.2.17. Prima il sensore più freddo poteva far accendere tutte le Ariabox in Stby. Ora ogni macchina si accende e si spegne in base alla propria temperatura ambiente e al proprio stato.
+- Soglia e isteresi restano configurate per reparto. Con 15 °C e isteresi ±1 °C, ogni unità può partire a 14 °C o meno e si ferma a 16 °C o più, nel rispetto dei tempi minimi di accensione e spegnimento.
+- Restano invariati l’anticipo individuale, i calendari, i setpoint minimi Current e Legacy e lo storico.
+- Dopo l’aggiornamento riavviare Home Assistant. Nessuna riconfigurazione richiesta. Verificare il primo ciclo di mantenimento sull’impianto.
+
 ## 0.2.17 — 2026-12-22
 
 - Rispetto alla 0.2.16, lo Scheduler usa subito lo storico recente del reparto se contiene almeno tre cicli validi per la stima interessata. L’archivio rimane in sola lettura.
