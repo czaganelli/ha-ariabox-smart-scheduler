@@ -1,8 +1,10 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.15**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.16**.
 
-## Partenze indipendenti e motivo di accensione — in preparazione
+## Partenze indipendenti e motivo di accensione — 0.2.16
+
+Riavviare Home Assistant dopo l’aggiornamento e ricaricare la pagina. Per vedere il motivo di accensione anche sulla card della singola macchina, aggiornare [Ariabox Card alla 1.2.27](https://github.com/czaganelli/ha-ariabox-card/releases/tag/1.2.27).
 
 Ogni Ariabox calcola il proprio anticipo di riscaldamento o raffrescamento. Per esempio, per un turno alle 07:00 una macchina che richiede 90 minuti può partire alle 05:30 e una che richiede 30 minuti alle 06:30. Durante il turno rimane la gestione ordinaria di reparto. Calendario, setpoint di lavoro, soglia Stby, riserva, margine e limite massimo restano condivisi. Restano validi i tempi minimi di spegnimento e il distanziamento degli avvii.
 
