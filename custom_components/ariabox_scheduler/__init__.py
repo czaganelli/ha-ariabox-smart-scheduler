@@ -1,4 +1,6 @@
 import asyncio
+import time
+from itertools import pairwise
 import logging
 import math
 import voluptuous as vol
@@ -12,7 +14,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 from pathlib import Path
 
-from .winter import blend, learn as learn_winter, plan as plan_winter
+from .winter import blend, observations, estimate, plan as plan_winter
 
 DOMAIN='ariabox_scheduler'
 CARD_PATH='/ariabox_scheduler_card.js'
@@ -75,6 +77,7 @@ async def reload(hass,entry):
 async def async_unload_entry(hass,entry):
     engine=hass.data[DOMAIN].pop(entry.entry_id)
     engine.stopped=True
+    engine.cancel_wakeup()
     async with engine.lock:
         await engine.unit_store.async_save(engine.unit_history)
         await engine.sim_store.async_save(engine.sim_history)
@@ -88,7 +91,9 @@ async def async_unload_entry(hass,entry):
 class Engine:
     def __init__(self,hass,entry):
         self.h=hass;self.entry=entry;self.lock=asyncio.Lock();self.stopped=False
-        self.last_start={};self.mismatch={};self.offset={};self.last_eco=0;self.high_since=None;self.low_since=None;self.last_level=None
+        self.last_start={};self.mismatch={};self.offset={}
+        self.wakeup=None
+        self.restore_since={}
         # Read-only reference from versions before per-unit recording.
         self.group_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
         self.group_history={}
@@ -154,6 +159,7 @@ class Engine:
             if not await self.call(entity_id,'set_hvac_mode',hvac_mode=mode):
                 raise ValueError('Accensione manuale non confermata')
             self.preheat.pop(entity_id,None)
+            self.restore_since.pop(entity_id,None)
             self.standby_targets.discard(entity_id)
             self.manual[entity_id]={
                 'started_at':now.isoformat(),
@@ -302,13 +308,19 @@ class Engine:
         """Recompute on new measurements or a change in conditions, not every tick."""
         samples=(self.group_history if group else self.unit_history).get(key,[])
         key=(group,key)
-        signature=(len(samples),samples[-1] if samples else None,target,
-                   round(outdoor,1) if outdoor is not None else None,days,int(now.timestamp()//300))
+        stamp=now.timestamp()
+        signature=(len(samples),samples[-1] if samples else None,target,days,int(stamp//300))
+        weather=round(outdoor,1) if outdoor is not None else None
         previous=self.winter_models.get(key)
         if previous is None or previous[0]!=signature:
-            self.winter_models[key]=(signature,learn_winter(
-                samples,now.timestamp(),target,outdoor,days,provisional=not group))
-        return self.winter_models[key][1]
+            runs=observations(samples,stamp,target,days)
+        elif previous[2]==weather:
+            return previous[3]
+        else:
+            runs=previous[1]
+        model=estimate(runs,stamp,outdoor,provisional=not group)
+        self.winter_models[key]=(signature,runs,weather,model)
+        return model
 
     def idle_minutes(self,calendar,now,next_start,active):
         """Cooling starts after the current shift, never during working hours."""
@@ -334,7 +346,7 @@ class Engine:
         """Return the weighted rate in °C/min and number of usable intervals."""
         rates=[]
         samples=self.unit_history.get(key,[])
-        for a,b in zip(samples,samples[1:]):
+        for a,b in pairwise(samples):
             minutes=(b[0]-a[0])/60
             if not 3<=minutes<=12 or a[2]!=mode or b[2]!=mode:continue
             rate=(b[1]-a[1])*(1 if mode=='heat' else -1)/minutes
@@ -476,20 +488,44 @@ class Engine:
     def val(self,e):
         s=self.state(e);return s.state if s else None
     async def call(self,e,service,**kw):
-        if self.entry.options.get('monitor_only',True) or not self.entry.options.get('enabled',False):return False
+        if self.stopped or self.entry.options.get('monitor_only',True) or not self.entry.options.get('enabled',False):return False
         try:
             await self.h.services.async_call('climate',service,{'entity_id':e,**kw},blocking=True)
             return True
         except Exception:
             _LOG.exception('Comando %s fallito per %s',service,e);return False
+    def cancel_wakeup(self):
+        if self.wakeup is not None:
+            self.wakeup.cancel()
+            self.wakeup=None
+
+    def schedule_wakeup(self,seconds):
+        """One timer for the next eligible start. Never queue a climate command."""
+        if self.stopped:return
+        loop=asyncio.get_running_loop()
+        when=loop.time()+seconds
+        if self.wakeup is not None and self.wakeup.when()<=when:
+            return
+        self.cancel_wakeup()
+        def wake():
+            self.wakeup=None
+            if self.stopped:return
+            if self.lock.locked():
+                self.schedule_wakeup(1)
+            else:
+                self.h.async_create_task(self.tick(None))
+        self.wakeup=loop.call_at(when,wake)
+
     async def tick(self,now):
         if self.stopped or self.lock.locked():return
         async with self.lock:
             try:await self.run()
             except Exception:_LOG.exception('Errore ciclo scheduler')
     async def run(self):
-        import time
+        self.cancel_wakeup()
         o=self.entry.options;t=time.monotonic()
+        # A continuous mismatch must be observed in successive managed cycles.
+        previous_restore,self.restore_since=self.restore_since,{}
         disabled=not o.get('enabled',False) and not o.get('monitor_only',True)
         now=dt_util.now();date=(now.month,now.day);w=(int(o.get('winter_month',10)),int(o.get('winter_day',15)));s=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
         winter=(date>=w or date<s) if w>s else w<=date<s
@@ -626,6 +662,7 @@ class Engine:
             floor=(g.get('vacation_temp',10)-g.get('vacation_hysteresis',1)
                    if g.get('vacation_protection',False) else None)
             options={**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}}
+            prior_starts={e:self.preheat.get(e) for e in g['units']}
             plans={e:self.unit_forecast(e,temps.get(e),now,next_start,active,idle,mode,
                                         base,outdoor,options,floor,skip,key,monitor,boundary)
                    for e in g['units']}
@@ -744,6 +781,15 @@ class Engine:
                 # Transition away from the reduced target even with setpoint lock off.
                 if not running or protection or self.offset.get(key,0) or lock or e in self.standby_targets:
                     if actual is None or abs(float(actual)-value)>.05:
+                        # Initial starts, Stby transitions and PV corrections are immediate.
+                        if (lock and not can_start and not protection and actual is not None
+                                and not (advance and prior_starts[e]!=self.preheat.get(e))
+                                and e not in self.standby_targets and not self.offset.get(key,0)):
+                            previous=previous_restore.get(e)
+                            since=previous[1] if previous and previous[0]==value else t
+                            if t-since<o.get('lock_delay',30):
+                                self.restore_since[e]=(value,since)
+                                continue
                         if not await self.call(e,'set_temperature',temperature=value):
                             maintenance_detail[e]['fase']='errore'
                             continue
@@ -755,7 +801,12 @@ class Engine:
             for e in starts:
                 if delay and key in self.last_start:
                     wait=delay-(time.monotonic()-self.last_start[key])
-                    if wait>0:await asyncio.sleep(wait)
+                    if wait>0:
+                        # Recompute demand, manual overrides and interlocks at the deadline.
+                        self.schedule_wakeup(wait)
+                        break
+                if self.stopped or self.entry.options!=o:
+                    return
                 now_closed=any(name and self.val(name)!='off' for name in (closure,holiday))
                 if (e in self.manual or self.val(e)!='off' or self.temperature(e) is None
                         or (block and self.val(block)!='off')
