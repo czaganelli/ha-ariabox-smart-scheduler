@@ -622,13 +622,12 @@ class Engine:
                 self.offset.pop(key,None)
             work_demand=working and (any(self.val(e)!='off' for e in available) or
                 (avg is not None and (avg<=base-o.get('delta',.5) if winter else avg>=base+o.get('delta',.5))))
-            standby=[e for e in available if plans[e]['fase']=='stby' and temps[e] is not None]
-            keep=False
-            if standby:
-                low=min(temps[e] for e in standby)
-                hold=g.get('vacation_temp',10)
-                h=g.get('vacation_hysteresis',1)
-                keep=(low<hold+h if any(self.val(e)!='off' for e in standby) else low<=hold-h)
+            # Every unit uses the group's shared standby threshold but its
+            # own measured temperature and running state. One cold Ariabox
+            # must never turn on its warmer neighbours.
+            standby={e for e in available if plans[e]['fase']=='stby' and temps[e] is not None}
+            hold=float(g.get('vacation_temp',10))
+            h=float(g.get('vacation_hysteresis',1))
 
             starts=[]
             for e in available:
@@ -639,6 +638,9 @@ class Engine:
                 if temps[e] is None and not hard_block and (working or protection or maintenance_detail[e]['attivo']):
                     maintenance_detail[e]['fase']='non_gestito'
                     continue
+                # Hysteresis is per climate: start <= (hold-h); keep running
+                # below (hold+h), subject to the existing minimum ON time.
+                keep=(temps[e]<hold+h if running else temps[e]<=hold-h) if protection else False
                 want=advance or work_demand or (protection and
                      (keep or (running and t-self.unit_on[e]<o.get('min_on',900))))
                 if running and (not want or st.state!=mode):
