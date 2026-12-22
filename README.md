@@ -2,6 +2,32 @@
 
 Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.12**.
 
+## Card installata automaticamente e diagnostica — 0.2.13 in preparazione
+
+La card `ariabox-scheduler-card` è fornita all'interno dell'integrazione e
+registrata automaticamente nel frontend dopo il riavvio Home Assistant.
+Non occorre più aggiungere `/ariabox_scheduler_card.js` come risorsa
+Lovelace. La card compare fra le schede personalizzate da scegliere in una
+dashboard: l'installazione non aggiunge una scheda nelle dashboard esistenti.
+
+**Aggiornamento da precedenti versioni:** se era già stata aggiunta
+manualmente una risorsa `/ariabox_scheduler_card.js` in Impostazioni →
+Dashboard → Risorse, rimuoverla per evitare un doppio caricamento. Ricaricare
+la pagina dopo il riavvio; l'URL automatico include il numero di versione
+per invalidare la cache.
+
+La diagnostica espandibile mostra per gruppo stato calendario, anomalie,
+blocco energetico, monitoraggio, forzature manuali, mantenimento Stby,
+soglia e isteresi, prossima accensione e turno nominale, campioni raccolti,
+stato e aggiornamento di ciascuna unità, temperature, setpoint, limite minimo,
+azione HVAC, ventola e consumi disponibili. Cliccando sul nome della macchina
+si apre il relativo pannello di Home Assistant.
+
+**Temperature minime:** 16 °C per Ariabox Current e 17 °C per Legacy.
+Lo Scheduler rispetta questo minimo nei comandi di mantenimento; il driver
+Ariabox 0.5.25 pubblica il minimo Current corretto nel climate.
+Non cambia la temperatura soglia di mantenimento configurata.
+
 ## Etichetta dell'anticipo — 0.2.13 in preparazione
 
 Nella card riepilogativa, accanto alla temperatura media e al setpoint
