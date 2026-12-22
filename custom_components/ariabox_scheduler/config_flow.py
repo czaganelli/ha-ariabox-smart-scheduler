@@ -105,29 +105,41 @@ class Options(config_entries.OptionsFlow):
             if not errors:return self.save(**user_input)
         return self.async_show_form(step_id='general',data_schema=schema(GENERAL,user_input or self.config_entry.options),errors=errors)
     async def async_step_sources(self,user_input=None):
-        keys={'closure':'calendar','holiday':'calendar','outdoor':'sensor','power':'sensor','block':'input_boolean'}
+        calendars=('closure','holiday')
+        sensors=(('outdoor','sensor'),('power','sensor'),('block','input_boolean'))
         old=self.config_entry.options
         errors={}
         if user_input is not None:
-            data={k:user_input.get(k,old.get(k,'')) for k in keys}
-            for k in ('closure','holiday'):
+            data=dict(old)
+            for k,_ in sensors:
+                if k in user_input:
+                    data[k]=user_input[k]
+            for k in calendars:
+                # The form omits an optional entity when the user clears it.
+                selected=(user_input.get(k) or '').strip()
                 if user_input.get('create_'+k):
                     try:
-                        data[k]=await self.create_local_calendar(user_input.get('new_'+k+'_name',''))
+                        selected=await self.create_local_calendar(user_input.get('new_'+k+'_name',''))
                     except (ValueError,KeyError) as err:
                         errors['base']=str(err)
                     except Exception:
                         errors['base']='calendar_creation_failed'
+                if selected:
+                    data[k]=selected
+                else:
+                    data.pop(k,None)
             if not errors:
-                return self.save(**data)
-        old={**old,**(user_input or {})}
+                return self.async_create_entry(title='',data=data)
+            old={**data,**user_input}
         fields={}
-        for k in ('closure','holiday'):
+        for k in calendars:
             flag='create_'+k
             fields[vol.Required(flag,default=old.get(flag,False))]=bool
-            fields[data_entry_flow.Optional(k,default=old[k],visible={'field':flag,'value':False}) if old.get(k) else data_entry_flow.Optional(k,visible={'field':flag,'value':False})]=entity('calendar')
+            # A default would silently restore a cleared calendar on submit.
+            hint={'suggested_value':old[k]} if old.get(k) else {}
+            fields[data_entry_flow.Optional(k,description=hint,visible={'field':flag,'value':False})]=entity('calendar')
             fields[data_entry_flow.Required('new_'+k+'_name',default=old.get('new_'+k+'_name',''),visible={'field':flag,'value':True})]=str
-        for k,v in (('outdoor','sensor'),('power','sensor'),('block','input_boolean')):
+        for k,v in sensors:
             fields[(vol.Optional(k,default=old[k]) if old.get(k) else vol.Optional(k))]=entity(v)
         return self.async_show_form(step_id='sources',data_schema=vol.Schema(fields),errors=errors)
     def group_summary(self,groups):
