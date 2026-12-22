@@ -187,27 +187,93 @@ class Engine:
             v=float(self.state(e).attributes['current_temperature'])
             return v if math.isfinite(v) else None
         except (AttributeError,KeyError,TypeError,ValueError):return None
-    async def upcoming(self,calendar,now):
+    async def calendar_events(self,calendar,now):
+        """Share a one-minute cache across groups. A failed read is not an empty calendar."""
         stamp=now.timestamp()
-        if stamp-self.event_checked.get(calendar,0)>=60:
+        if not 0<=stamp-self.event_checked.get(calendar,-1e9)<60:
             self.event_checked[calendar]=stamp
             try:
-                result=await self.h.services.async_call('calendar','get_events',{'entity_id':calendar,'start_date_time':now.isoformat(),'end_date_time':(now+timedelta(days=14)).isoformat()},blocking=True,return_response=True)
-                self.events[calendar]=result.get(calendar,{}).get('events',[])
+                result=await self.h.services.async_call('calendar','get_events',{
+                    'entity_id':calendar,'start_date_time':now.isoformat(),
+                    'end_date_time':(now+timedelta(days=14)).isoformat()},
+                    blocking=True,return_response=True)
+                rows=result[calendar]['events']
+                if not isinstance(rows,list):
+                    raise ValueError('Invalid event list')
+                self.events[calendar]=rows
             except Exception:
-                self.events[calendar]=[]
+                self.events[calendar]=None
                 _LOG.warning('Calendario %s: lettura eventi fallita',calendar)
-        starts=[]
-        for event in self.events.get(calendar,[]):
+        return self.events[calendar]
+
+    @staticmethod
+    def calendar_time(raw,now):
+        """HA all-day dates denote local midnight, including the exclusive end."""
+        if not isinstance(raw,str):
+            raise ValueError('Missing date')
+        value=dt_util.parse_datetime(raw+'T00:00:00' if len(raw)==10 else raw)
+        if value is None:
+            raise ValueError('Invalid date')
+        if value.tzinfo is None:
+            value=value.replace(tzinfo=now.tzinfo)
+        return value.astimezone(now.tzinfo)
+
+    async def upcoming(self,calendar,now):
+        """Find the first usable shift and the earliest allowed preheat time."""
+        shifts=await self.calendar_events(calendar,now)
+        if shifts is None:
+            return None,None,0,'Lettura del calendario di lavoro fallita'
+        exclusions=[]
+        options=self.entry.options
+        for source in dict.fromkeys((options.get('holiday'),options.get('closure'))):
+            if not source:continue
+            failure=f'Impossibile verificare festività e chiusure ({source})'
+            if self.val(source) not in ('on','off'):
+                return None,None,0,failure
+            rows=await self.calendar_events(source,now)
+            if rows is None:
+                return None,None,0,failure
             try:
-                raw=event['start']
-                if len(raw)==10:raw+='T00:00:00'
-                start=dt_util.parse_datetime(raw)
-                if start is None:continue
-                if start.tzinfo is None:start=start.replace(tzinfo=now.tzinfo)
-                if start>now:starts.append(start)
-            except (KeyError,TypeError,ValueError):continue
-        return min(starts,default=None)
+                for row in rows:
+                    start=self.calendar_time(row['start'],now).timestamp()
+                    end=self.calendar_time(row['end'],now).timestamp()
+                    if end<=start:raise ValueError('Invalid interval')
+                    exclusions.append((start,end))
+            except (KeyError,TypeError,ValueError,OverflowError):
+                return None,None,0,failure
+        exclusions.sort()
+        stamp=now.timestamp()
+        until=(now+timedelta(days=14)).timestamp()
+        candidates=[]
+        skipped=0
+        for event in shifts:
+            try:
+                start=self.calendar_time(event['start'],now).timestamp()
+                end=self.calendar_time(event['end'],now).timestamp() if 'end' in event else None
+            except (KeyError,TypeError,ValueError,OverflowError):
+                continue
+            if start>=until or (end is not None and end<=max(start,stamp)):continue
+            # A shift may already be in progress on the work calendar while
+            # its first usable minutes still lie after the current closure.
+            if start<=stamp and end is None:continue
+            allowed=max(start,stamp)
+            boundary=None
+            for left,right in exclusions:
+                if left>allowed:break
+                if right<=stamp:continue
+                boundary=right if boundary is None else max(boundary,right)
+                allowed=max(allowed,right)
+            if (allowed>=until or (end is None and allowed!=start)
+                    or (end is not None and allowed>=end)):
+                skipped+=1
+                continue
+            if allowed>stamp:
+                candidates.append((allowed,boundary))
+        if not candidates:
+            return None,None,skipped,None
+        first,boundary=min(candidates,key=lambda pair:pair[0])
+        return now.fromtimestamp(first,now.tzinfo),boundary,skipped,None
+
     def record_units(self,groups,now,clock,outdoor,days):
         """Keep valid, independent histories and split runs on missing data or overrides."""
         changed=False
@@ -296,7 +362,7 @@ class Engine:
         return min(limit,total),source+(' (limite massimo)' if total>limit else '')
 
     def unit_forecast(self, entity, temp, now, next_start, active, idle, mode, base,
-                      outdoor, options, floor, skip, group_key, monitor):
+                      outdoor, options, floor, skip, group_key, monitor, boundary=None):
         """One forecast and start decision per entity, isolated from the group mean."""
         winter=mode=='heat'
         attrs={'temperatura':temp,'campioni':len(self.unit_history.get(entity,[]))}
@@ -345,10 +411,21 @@ class Engine:
             if active and idle is not None and minutes>idle:
                 minutes=idle
                 reason='Intervallo fra turni insufficiente'
+            # No preheat across a closure, even when it begins later today.
+            if boundary is not None:
+                window=(next_start.timestamp()-boundary)/60
+                if minutes>window:
+                    minutes=window
+                    reason='Anticipo limitato da festività o chiusura'
+                    if winter and projected:
+                        _,_,start_temp,_=plan_winter(model,anchor,base,outdoor,
+                            {**options,'max_advance':window},idle,floor)
+                        attrs['temperatura_avvio_stimata']=round(start_temp,2)
             if not active:
                 token=(group_key,mode,next_start.timestamp(),monitor)
                 previous=self.preheat.get(entity)
-                latched=previous is not None and previous[0]==token
+                latched=(previous is not None and previous[0]==token and
+                         (boundary is None or previous[1]>=boundary))
                 remaining=(next_start.timestamp()-now.timestamp())/60
                 gap=(base-temp) if winter else (temp-base)
                 if latched or (gap>options.get('delta',.5) and 0<remaining<=minutes):
@@ -524,17 +601,20 @@ class Engine:
             group_enabled=g.get('enabled',True)
             monitor=o.get('monitor_only',True) or g.get('monitor_only',False)
             calendar=self.val(g['calendar'])
-            active=group_enabled and calendar=='on'
+            active=group_enabled and calendar=='on' and not closed
             adaptive=group_enabled and o.get('adaptive',True) and g.get('adaptive',True)
-            next_start=None
+            next_start=boundary=calendar_error=None
+            skipped=0
             skip=None
             if not group_enabled:
                 skip='Gruppo disabilitato'
             elif calendar not in ('on','off'):
                 skip='Calendario di lavoro non disponibile'
             else:
-                next_start=await self.upcoming(g['calendar'],now)
-                if not next_start:
+                next_start,boundary,skipped,calendar_error=await self.upcoming(g['calendar'],now)
+                if calendar_error:
+                    skip=calendar_error
+                elif not next_start:
                     skip='Nessun turno disponibile nei prossimi 14 giorni'
                 elif hard_block:
                     skip='Blocco energetico attivo o sensore non disponibile'
@@ -547,10 +627,10 @@ class Engine:
                    if g.get('vacation_protection',False) else None)
             options={**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}}
             plans={e:self.unit_forecast(e,temps.get(e),now,next_start,active,idle,mode,
-                                        base,outdoor,options,floor,skip,key,monitor)
+                                        base,outdoor,options,floor,skip,key,monitor,boundary)
                    for e in g['units']}
             due={e for e,p in plans.items() if p['anticipo_in_corso']}
-            working=active and not closed and not hard_block
+            working=active and not hard_block
             for entity,item in plans.items():
                 detail=maintenance_detail[entity]
                 if entity in self.manual:
@@ -575,6 +655,7 @@ class Engine:
             diagnostic={
                 'gruppo':key,'temperatura_media':avg,'temperatura_obiettivo':base,
                 'prossimo_turno':next_start.isoformat() if next_start else None,
+                'turni_esclusi':skipped,'errore_calendario':calendar_error,
                 'anticipi_unita':plans,'prima_unita':first,
                 'prossima_accensione':main.get('prossima_accensione'),
                 'anticipo_minuti':main.get('anticipo_minuti'),

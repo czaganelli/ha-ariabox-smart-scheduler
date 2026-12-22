@@ -53,7 +53,7 @@ class AriaboxSchedulerCard extends HTMLElement {
       show('Potenza',sum('power'))+
       (mini?'':show('Energia totale',sum('energy'))+show('Surplus FV',num(a.surplus_kw)+' kW'))+
       '</div>';
-   body+=flag(a.blocco?'Blocco energetico attivo':a.chiusura?'Chiusura o festività attiva':'Nessuna chiusura rilevata',!!a.blocco);
+   body+=flag(a.blocco?'Blocco energetico attivo':a.chiusura?'Chiusura o festività attiva':'Nessuna chiusura attiva ora',!!a.blocco);
    if(a.monitoraggio_generale)body+=flag('Scheduler in Solo monitoraggio: nessun comando automatico alle macchine.',true);
    for(const [key,g] of Object.entries(groups)){
     const dg=find(key,'_diagnostica'),d=dg?.attributes||{},ds=dg?.state||'non disponibile';
@@ -68,6 +68,7 @@ class AriaboxSchedulerCard extends HTMLElement {
     const allTemps=us.map(u=>states[u]?.attributes?.current_temperature).filter(numeric).map(Number);
     const range=allTemps.length?num(Math.min(...allTemps))+'–'+num(Math.max(...allTemps))+' °C':'—';
     const reasons=[];
+    if(d.errore_calendario)reasons.push(d.errore_calendario);
     if(g.enabled===false)reasons.push('Gruppo disabilitato: abilitarlo nelle Opzioni per riprendere la gestione.');
     if(a.monitoraggio_generale||g.monitor_only===true)reasons.push('Solo monitoraggio: vengono calcolate le previsioni, ma non inviati comandi.');
     if(a.blocco)reasons.push('Blocco energetico attivo: controllare il sensore di blocco.');
@@ -184,6 +185,8 @@ class AriaboxSchedulerCard extends HTMLElement {
        '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
        (multi?'<small>Anticipi individuali</small>':'<small>Anticipo stimato: '+duration+'</small>')+'</div>'+
        '<small>Prossimo turno: '+date(nextShift)+'</small>'+
+       (d.errore_calendario?'<small class="warn">'+esc(d.errore_calendario)+'</small>':
+        Number(d.turni_esclusi)>0?'<small>Turni esclusi nei prossimi 14 giorni per festività o chiusure: '+num(d.turni_esclusi,0)+'</small>':'')+
        (plans&&!multi&&us.length?'<b>'+esc(phaseText(us[0],maintenance[us[0]]?.fase||plans[us[0]]?.fase,overrides[us[0]]))+'</b>':'')+
        (multi?schedule:'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
        (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
@@ -194,7 +197,7 @@ class AriaboxSchedulerCard extends HTMLElement {
     if(open){
      let notes=reasons.map(x=>flag(x,true)).join('');
      if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
-     if(!d.prossimo_turno)notes+=flag('Nessun turno futuro disponibile nei prossimi 14 giorni; controllare gli eventi del calendario.');
+     if(!d.prossimo_turno&&!d.errore_calendario)notes+=flag('Nessun turno utile nei prossimi 14 giorni. Controllare i calendari di lavoro, festività e chiusure.');
      if(a.stagione==='heat'&&d.anticipo_automatico!==false){
       const models=plans?Object.values(plans):[d];
       if(models.some(p=>!numeric(p.velocita_appresa_ora)))notes+=flag('Dove manca una velocità affidabile, in caso di bisogno si usa la riserva. Servono tre salite valide del reparto o della macchina.');

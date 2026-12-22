@@ -280,3 +280,110 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         self.assertEqual(self.calls,[(A,'off')])
         self.assertTrue(all(call[0]!=B for call in self.calls))
+
+    def calendar_fixture(self,events,local_hour=20):
+        from zoneinfo import ZoneInfo
+        self.now=datetime(2026,12,22,local_hour,30,tzinfo=ZoneInfo('Europe/Rome'))
+        self.options.update(holiday='calendar.feste',closure='calendar.ferie')
+        self.states.async_set('calendar.feste','off',{})
+        self.states.async_set('calendar.ferie','off',{})
+        self.engine.unit_history.clear()
+        self.reads=[]
+        async def service(domain,service,data,**kwargs):
+            if domain!='calendar':
+                return await self.async_call(domain,service,data,**kwargs)
+            entity=data['entity_id']
+            self.reads.append(entity)
+            rows=events.get(entity,[])
+            return {entity:{'events':rows}} if rows is not None else {}
+        self.engine.h.services=SimpleNamespace(async_call=service)
+
+    async def test_future_holiday_and_overlapping_closures(self):
+        self.calendar_fixture({
+            CAL:[{'start':f'2026-12-{day}T06:00:00Z','end':f'2026-12-{day}T15:00:00Z'}
+                 for day in (26,24,23,25)],
+            'calendar.feste':[{'start':'2026-12-23','end':'2026-12-25'}],
+            'calendar.ferie':[{'start':'2026-12-24','end':'2026-12-26'}]})
+        for _ in range(2):
+            plans=await self.tick()
+            d=self.states['sensor.ariabox_scheduler_officina_diagnostica'].attributes
+            self.assertEqual(d['turni_esclusi'],3)
+            self.assertEqual(d['prossimo_turno'],'2026-12-26T07:00:00+01:00')
+            self.assertEqual(plans[A]['prossima_accensione'],'2026-12-26T05:00:00+01:00')
+            self.assertFalse(self.calls)
+        self.assertEqual(len(self.reads),3)
+
+    async def test_preheat_before_midnight_canceled_when_holiday_added(self):
+        events={CAL:[{'start':'2026-12-23T01:00:00','end':'2026-12-23T07:00:00'}]}
+        self.options['min_on']=0
+        self.calendar_fixture(events,23)
+        self.assertTrue((await self.tick())[A]['anticipo_in_corso'])
+        events['calendar.feste']=[{'start':'2026-12-23','end':'2026-12-24'}]
+        self.now+=timedelta(seconds=61)
+        plans=await self.tick()
+        self.assertIsNone(plans[A]['prossima_accensione'])
+        self.assertFalse(self.engine.preheat)
+        self.assertEqual(self.calls,[(A,'off'),(B,'off')])
+
+    async def test_partial_closure_resumes_at_end(self):
+        self.calendar_fixture({
+            CAL:[{'start':'2026-12-23T07:00:00','end':'2026-12-23T16:00:00'}],
+            'calendar.ferie':[{'start':'2026-12-23T06:00:00','end':'2026-12-23T09:00:00'}]})
+        plan=(await self.tick())[A]
+        self.assertEqual(plan['prossima_accensione'],'2026-12-23T09:00:00+01:00')
+        self.assertEqual(plan['anticipo_minuti'],0)
+        self.assertFalse(self.calls)
+
+    async def test_preheat_cannot_cross_preceding_holiday(self):
+        self.calendar_fixture({
+            CAL:[{'start':'2026-12-24T01:00:00','end':'2026-12-24T10:00:00'}],
+            'calendar.feste':[{'start':'2026-12-23','end':'2026-12-24'}]})
+        plan=(await self.tick())[A]
+        self.assertEqual(plan['prossima_accensione'],'2026-12-24T00:00:00+01:00')
+        self.assertEqual(plan['anticipo_minuti'],60)
+
+    async def test_holiday_preserves_individual_standby(self):
+        self.calendar_fixture({CAL:[{'start':'2026-12-22T18:00:00','end':'2026-12-22T22:00:00'}],
+                               'calendar.feste':[{'start':'2026-12-22','end':'2026-12-23'}]})
+        self.states.async_set('calendar.feste','on',{})
+        self.states.async_set(CAL,'on',{})
+        self.climate(A,13)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,16),(A,'heat')])
+        self.assertEqual(self.phase[A]['fase'],'mantenimento')
+        self.assertEqual(self.phase[B]['fase'],'stby')
+        self.assertNotEqual(self.states['sensor.ariabox_scheduler_officina_diagnostica'].state,'lavoro')
+
+    async def test_failed_or_invalid_holiday_disables_advance(self):
+        events={CAL:[{'start':'2026-12-22T21:00:00','end':'2026-12-22T22:00:00'}]}
+        self.calendar_fixture(events)
+        for bad in (None,[{'start':'2026-12-22','end':'bad'}]):
+            events['calendar.feste']=bad
+            self.now+=timedelta(seconds=61)
+            with self.assertLogs('custom_components.ariabox_scheduler',level='WARNING') if bad is None else self.subTest(bad=bad):
+                plan=(await self.tick())[A]
+            self.assertIsNone(plan['prossima_accensione'])
+            self.assertIn('calendar.feste',plan['motivo_anticipo'])
+            self.assertFalse(self.calls)
+
+    async def test_shift_already_started_during_closure(self):
+        self.calendar_fixture({
+            CAL:[{'start':'2026-12-22T20:00:00','end':'2026-12-22T23:00:00'}],
+            'calendar.ferie':[{'start':'2026-12-22T19:00:00','end':'2026-12-22T21:00:00'}]})
+        self.states.async_set(CAL,'on',{})
+        self.states.async_set('calendar.ferie','on',{})
+        plans=await self.tick()
+        d=self.states['sensor.ariabox_scheduler_officina_diagnostica'].attributes
+        self.assertEqual(d['prossimo_turno'],'2026-12-22T21:00:00+01:00')
+        self.assertIsNone(plans[A]['prossima_accensione'])
+        self.assertFalse(self.calls)
+
+    async def test_no_early_start_before_holiday_midnight(self):
+        self.calendar_fixture({
+            CAL:[{'start':'2026-12-23T01:00:00','end':'2026-12-23T09:00:00'}],
+            'calendar.feste':[{'start':'2026-12-23','end':'2026-12-24'}]},23)
+        plans=await self.tick()
+        self.assertFalse(self.calls)
+        self.assertFalse(self.engine.preheat)
+        self.assertIsNone(plans[A]['prossima_accensione'])
+        self.assertIsNone(plans[B]['prossima_accensione'])
