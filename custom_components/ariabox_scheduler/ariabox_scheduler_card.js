@@ -83,11 +83,11 @@ class AriaboxSchedulerCard extends HTMLElement {
     const why=allManual?'Tutte le unità sono in modalità manuale':d.motivo_anticipo;
     const duration=numeric(estimate)?num(estimate,Number(estimate)>0&&Number(estimate)<1?1:0)+' min':'—';
     const rate=numeric(d.velocita_appresa_ora)?num(d.velocita_appresa_ora,2)+' °C/h':'—';
-    const rateLabel=a.stagione==='cool'?'Raffrescamento appreso':'Riscaldamento appreso';
+    const rateLabel=a.stagione==='cool'?'Raffrescamento appreso':'Riscaldamento stimato';
     const forecast=allManual||a.chiusura||a.blocco?null:d.prossima_accensione;
     const nextShift=allManual?null:d.prossimo_turno;
     const winter=a.stagione==='heat'&&numeric(d.riscaldamenti_validi);
-    const startTemp=numeric(d.temperatura_avvio_stimata)?num(d.temperatura_avvio_stimata)+' °C':'—';
+    const startTemp=d.dispersione_applicata&&numeric(d.temperatura_avvio_stimata)?num(d.temperatura_avvio_stimata)+' °C':'—';
     const heatDetails=winter?
        show('Riscaldamenti validi',d.riscaldamenti_validi)+
        show('Raffreddamenti validi',d.raffreddamenti_validi)+
@@ -128,6 +128,19 @@ class AriaboxSchedulerCard extends HTMLElement {
      return ({mantenimento:'Mantenimento',normale:type+' normale',anticipo:type+' in anticipo',
         arresto:'Spegnimento in corso',errore:'Comando non confermato',manuale:'Manuale'})[phase]||type;
     };
+    const origin=(source,pct)=>esc(source)+(numeric(pct)?' · '+num(pct,0)+'% individuale':'');
+    const heatSource=item=>origin(item.fonte_riscaldamento,item.percentuale_individuale_riscaldamento);
+    const winterInfo=item=>{
+     if(!item.fonte_riscaldamento)return '';
+     const loss=origin(item.fonte_dispersione,item.percentuale_individuale_dispersione);
+     const drop=numeric(item.calo_stimato_un_ora)?num(item.calo_stimato_un_ora,2)+' °C':'—';
+     return '<small>Storico riscaldamento: '+heatSource(item)+'</small>'+
+      '<small>Storico dispersione: '+loss+'</small>'+
+      '<small>Reparto · Salite valide: '+num(item.riscaldamenti_reparto,0)+' · Pause valide: '+num(item.raffreddamenti_reparto,0)+'</small>'+
+      '<small>Calo stimato in un’ora a macchina spenta: '+drop+'</small>'+
+      (numeric(item.temperatura_avvio_stimata)&&!item.dispersione_applicata?
+       '<small>Partenza calcolata sulla temperatura attuale di '+num(item.temperatura_avvio_stimata)+' °C</small>':'');
+    };
     let unitDetails='',schedule='';
 
     for(const entity of us){
@@ -141,7 +154,9 @@ class AriaboxSchedulerCard extends HTMLElement {
      const when=prestart?date(item.prossima_accensione):'—';
      if(item){
       schedule+='<div class="plan"><div class="row"><b>'+esc(label)+'</b><b>'+esc(phase)+'</b></div>'+
-        '<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+'</small></div>';
+        '<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+
+        (prestart&&!item.anticipo_in_corso&&item.fonte_riscaldamento?' · '+
+         (Number(item.anticipo_minuti)>0?heatSource(item):esc(item.motivo_anticipo)):'')+'</small></div>';
      }
      const unitPlan=item?'<small>Anticipo: '+lead+' · '+when+'</small>'+
       '<small>'+esc(override?'Forzatura manuale':item.motivo_anticipo)+'</small>'+
@@ -149,6 +164,7 @@ class AriaboxSchedulerCard extends HTMLElement {
       ' · Campioni: '+num(item.campioni,0)+'</small>'+
       (numeric(item.riscaldamenti_validi)?'<small>Salite valide: '+num(item.riscaldamenti_validi,0)+
        ' · Pause valide: '+num(item.raffreddamenti_validi,0)+'</small>':'')+
+      winterInfo(item)+
       (item.dispersione_applicata&&numeric(item.temperatura_avvio_stimata)?'<small>Temperatura stimata alla partenza: '+
        num(item.temperatura_avvio_stimata)+' °C</small>':''):'';
      const minTemp=Math.max(16,Number(p.min_temp??17));
@@ -171,7 +187,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        (plans&&!multi&&us.length?'<b>'+esc(phaseText(us[0],maintenance[us[0]]?.fase||plans[us[0]]?.fase,overrides[us[0]]))+'</b>':'')+
        (multi?schedule:'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
        (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
-       '<small>'+rateLabel+': '+rate+'</small>'+
+       '<small>'+rateLabel+': '+rate+(d.fonte_riscaldamento&&forecast&&Number(estimate)>0&&!d.anticipo_in_corso?' · '+heatSource(d):'')+'</small>'+
        (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':''))+
        (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
        (reasons.length?'<small class="warn">'+reasons.length+(reasons.length===1?' segnalazione':' segnalazioni')+' · espandi il gruppo per i dettagli</small>':'');
@@ -179,12 +195,13 @@ class AriaboxSchedulerCard extends HTMLElement {
      let notes=reasons.map(x=>flag(x,true)).join('');
      if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
      if(!d.prossimo_turno)notes+=flag('Nessun turno futuro disponibile nei prossimi 14 giorni; controllare gli eventi del calendario.');
-     if(winter&&d.anticipo_automatico!==false){
-      if(!numeric(d.velocita_appresa_ora))notes+=flag('Riscaldamento in apprendimento. Servono tre salite valide fino al setpoint. Nel frattempo vale l’anticipo di riserva.',false);
-      if(!numeric(a.temperatura_esterna))notes+=flag('Temperatura esterna assente. La stima usa la temperatura interna attuale.',false);
-      else if(Number(d.raffreddamenti_validi)<3)notes+=flag('Dispersione in apprendimento. Servono tre periodi di almeno un’ora a macchine spente con dati esterni.',false);
-      else if(d.dispersione_applicata)notes+=flag('La stima usa la temperatura esterna attuale e si aggiorna durante la pausa.',false);
-      else if(ds==='lavoro'&&d.prossimo_turno&&!numeric(d.pausa_prevista_minuti))notes+=flag('Fine del turno in corso non disponibile. La stima usa la temperatura interna attuale.',false);
+     if(a.stagione==='heat'&&d.anticipo_automatico!==false){
+      const models=plans?Object.values(plans):[d];
+      if(models.some(p=>!numeric(p.velocita_appresa_ora)))notes+=flag('Dove manca una velocità affidabile, in caso di bisogno si usa la riserva. Servono tre salite valide del reparto o della macchina.');
+      if(!numeric(a.temperatura_esterna))notes+=flag('Temperatura esterna assente. La stima usa la temperatura interna attuale.');
+      else if(models.some(p=>!numeric(p.dispersione_appresa_ora)))notes+=flag('Per stimare la dispersione servono tre pause valide del reparto o della macchina, di almeno un’ora con dati esterni.');
+      else if(models.some(p=>p.dispersione_applicata))notes+=flag('La stima usa la temperatura esterna attuale e si aggiorna durante la pausa.');
+      else if(ds==='lavoro'&&d.prossimo_turno&&models.some(p=>!numeric(p.pausa_prevista_minuti)))notes+=flag('Fine del turno in corso non disponibile. La stima usa la temperatura interna attuale.');
      }
      if(!winter&&numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
      if(a.chiusura)notes+=flag('Chiusura attiva: il mantenimento invernale può intervenire alla soglia configurata.',false);
