@@ -39,6 +39,7 @@ class AriaboxSchedulerCard extends HTMLElement {
     '.warn{color:var(--warning-color,#c78a00)}.history{font-size:12px;line-height:1.6}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
     '.unit .row{align-items:flex-start}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
     '.info{border-left-color:var(--divider-color)}.unit-link{font:inherit;text-align:left;width:auto;text-decoration:underline;text-decoration-style:dotted}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
+    '.plan{padding-top:7px}.plan .row{flex-wrap:wrap;gap:3px}.plan b{font-size:12px;overflow-wrap:anywhere}'+
     '</style>';
   let body='<header><span>ARIABOX <small>Smart Scheduler</small></span><span class="'+(root?.state==='attivo'?'on':'warn')+'">'+esc(root?.state||'In attesa di dati')+'</span></header>';
   if(!root){
@@ -92,6 +93,8 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('Raffreddamenti validi',d.raffreddamenti_validi)+
        show('Temperatura stimata alla partenza',startTemp)+
        show('Dispersione termica',d.dispersione_applicata?'Inclusa nella stima':'Non applicata'):'';
+    const plans=d.anticipi_unita;
+    const multi=plans&&us.length>1;
     const extendedMetrics='<div class="grid">'+
        show('Stato del gruppo',ds)+
        show('Calendario lavoro',g.calendar||'Non configurato')+
@@ -109,19 +112,48 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('Offset FV',num(d.offset_fv)+' °C')+
        show('Anticipo automatico',d.anticipo_automatico===false?'Disabilitato':'Abilitato')+
        show('Mantenimento setpoint',d.mantenimento_setpoint?'Attivo':'Non attivo')+
-       show('Calcolo anticipo',why||'—')+
+       show('Calcolo anticipo',multi?'Per singola Ariabox':why||'—')+
        heatDetails+
-       show('Intervalli validi',d.intervalli_validi??'—')+
+       (multi?show('In anticipo',us.filter(e=>plans[e]?.anticipo_in_corso).length):show('Intervalli validi',d.intervalli_validi??'—'))+
        show('Disponibilità gruppo',d.disponibile===true?'OK':d.disponibile===false?'Controllare UTA':'—')+
        '</div>';
-    let unitDetails='';
+    const unitLabel=id=>states[id]?.attributes?.friendly_name||id;
+    const phaseText=(entity,phase,override)=>{
+     const mode=states[entity]?.state;
+     if(!mode||['unknown','unavailable'].includes(mode))return 'Non disponibile';
+     if(mode==='off')return maintenance[entity]?.attivo?'Stby · spenta':'Spenta';
+     if(override)return 'Manuale';
+     if(root.state!=='attivo'||g.monitor_only||g.enabled===false)return 'Fuori gestione';
+     const type=mode==='heat'?'Riscaldamento':mode==='cool'?'Raffrescamento':mode;
+     return ({mantenimento:'Mantenimento',normale:type+' normale',anticipo:type+' in anticipo',
+        arresto:'Spegnimento in corso',errore:'Comando non confermato',manuale:'Manuale'})[phase]||type;
+    };
+    let unitDetails='',schedule='';
+
     for(const entity of us){
      const st=states[entity],p=st?.attributes||{},override=overrides[entity],m=maintenance[entity];
      const state=st?.state||'non disponibile';
      const label=p.friendly_name||entity;
+     const item=plans?.[entity];
+     const phase=phaseText(entity,m?.fase||item?.fase,override);
+     const prestart=!override&&!a.blocco&&!a.chiusura&&root.state!=='disattivato'&&numeric(item?.anticipo_minuti);
+     const lead=prestart?num(item.anticipo_minuti,0)+' min':'—';
+     const when=prestart?date(item.prossima_accensione):'—';
+     if(item){
+      schedule+='<div class="plan"><div class="row"><b>'+esc(label)+'</b><b>'+esc(phase)+'</b></div>'+
+        '<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+'</small></div>';
+     }
+     const unitPlan=item?'<small>Anticipo: '+lead+' · '+when+'</small>'+
+      '<small>'+esc(override?'Forzatura manuale':item.motivo_anticipo)+'</small>'+
+      '<small>'+rateLabel+': '+(numeric(item.velocita_appresa_ora)?num(item.velocita_appresa_ora,2)+' °C/h':'—')+
+      ' · Campioni: '+num(item.campioni,0)+'</small>'+
+      (numeric(item.riscaldamenti_validi)?'<small>Salite valide: '+num(item.riscaldamenti_validi,0)+
+       ' · Pause valide: '+num(item.raffreddamenti_validi,0)+'</small>':'')+
+      (item.dispersione_applicata&&numeric(item.temperatura_avvio_stimata)?'<small>Temperatura stimata alla partenza: '+
+       num(item.temperatura_avvio_stimata)+' °C</small>':''):'';
      const minTemp=Math.max(16,Number(p.min_temp??17));
      const power=energy(entity,'power'),totalEnergy=energy(entity,'energy');
-     unitDetails+='<div class="unit"><div class="row"><button class="unit-link" data-entity="'+esc(entity)+'">'+esc(label)+'</button><b class="'+(running(entity)?'on':'')+'">'+esc(state)+'</b></div>'+
+     unitDetails+='<div class="unit"><div class="row"><button class="unit-link" data-entity="'+esc(entity)+'">'+esc(label)+'</button><b class="'+(running(entity)?'on':'')+'">'+esc(item?phase:state)+'</b></div>'+unitPlan+
        '<small>'+esc(entity)+'</small>'+
        '<small>Ambiente: '+num(p.current_temperature)+' °C · Setpoint: '+num(p.temperature)+' °C · Minimo operativo: '+(numeric(minTemp)?num(minTemp)+' °C':'—')+'</small>'+
        '<small>Azione HVAC: '+esc(p.hvac_action||'—')+' · Ventola: '+esc(p.fan_mode||'—')+'</small>'+
@@ -134,14 +166,15 @@ class AriaboxSchedulerCard extends HTMLElement {
        (g.enabled===false?' · DISABILITATO':(a.monitoraggio_generale||g.monitor_only===true)?' · SOLO MONITORAGGIO':'')+
        '</b><span class="'+(on?'on':'')+'">'+on+'/'+us.length+' ON '+(open?'▾':'▸')+'</span></span></button>'+
        '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
-       '<small>Anticipo stimato: '+duration+'</small></div>'+
+       (multi?'<small>Anticipi individuali</small>':'<small>Anticipo stimato: '+duration+'</small>')+'</div>'+
        '<small>Prossimo turno: '+date(nextShift)+'</small>'+
-       '<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
+       (plans&&!multi&&us.length?'<b>'+esc(phaseText(us[0],maintenance[us[0]]?.fase||plans[us[0]]?.fase,overrides[us[0]]))+'</b>':'')+
+       (multi?schedule:'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
        (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
        '<small>'+rateLabel+': '+rate+'</small>'+
-       (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':'')+
+       (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':''))+
        (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
-       (reasons.length?'<small class="warn">'+reasons.length+' segnalazioni: espandi il gruppo per i dettagli</small>':'');
+       (reasons.length?'<small class="warn">'+reasons.length+(reasons.length===1?' segnalazione':' segnalazioni')+' · espandi il gruppo per i dettagli</small>':'');
     if(open){
      let notes=reasons.map(x=>flag(x,true)).join('');
      if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
@@ -160,7 +193,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        '<div class="subtitle">Indicazioni e controlli</div><div class="notes">'+notes+'</div>'+
        '<div class="subtitle">Dettaglio macchine ('+us.length+')</div>'+unitDetails+
        '<div class="subtitle">Ultime simulazioni</div><div class="history">'+
-       (history.slice(-5).reverse().map(r=>esc(date(r.accensione_simulata))+' · '+num(r.anticipo_minuti,0)+' min').join(' | ')||'Nessuna')+
+       (history.slice(-5).reverse().map(r=>(r.unita?esc(unitLabel(r.unita))+' · ':'')+esc(date(r.accensione_simulata))+' · '+num(r.anticipo_minuti,0)+' min').join(' | ')||'Nessuna')+
        '</div></div></section>';
     }else{
      body+=groupSummary+'</section>';
