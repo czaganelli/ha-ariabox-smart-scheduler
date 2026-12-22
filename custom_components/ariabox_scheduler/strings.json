@@ -16,7 +16,7 @@
         "title": "Configurazione",
         "menu_options": {
           "general": "Generale e fotovoltaico",
-          "sources": "Calendario chiusure e sensori",
+          "sources": "Chiusure, festività e sensori",
           "group": "Crea nuovo gruppo",
           "delete_group": "Elimina gruppo esistente",
           "edit_group": "Modifica gruppo esistente",
@@ -62,7 +62,8 @@
         }
       },
       "sources": {
-        "title": "Sorgenti",
+        "title": "Chiusure, festività e sensori",
+        "description": "Per scollegare un calendario, svuota il campo e salva. Il calendario e i suoi eventi restano in Home Assistant.",
         "data": {
           "closure": "Calendario chiusure",
           "power": "Potenza scambio rete",
