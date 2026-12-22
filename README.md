@@ -1,6 +1,16 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.13**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.14**.
+
+## Previsione del prossimo turno — 0.2.14
+
+Anche mentre il calendario è acceso, la card mostra l’inizio del prossimo turno, l’accensione prevista e l’anticipo stimato. La stima usa la temperatura media **attuale** del gruppo e si aggiorna durante il giorno. Non prevede il raffreddamento notturno. Se la media è già entro la soglia configurata, l’anticipo può essere zero e aumentare dopo lo spegnimento.
+
+In tutti i layout la card spiega un anticipo nullo o una stima assente. Durante un blocco o una chiusura mostra l’orario nominale del turno e lascia vuota la previsione di accensione. Espandere il gruppo per vedere il criterio di calcolo e il numero di intervalli validi.
+
+Il sensore di diagnostica aggiunge `motivo_anticipo`, `intervalli_validi` e `velocita_appresa_ora`. Quest’ultima indica la velocità media ponderata di riscaldamento o raffrescamento in °C/h per la stagione corrente. Con meno di sei intervalli validi la card mostra un trattino e usa l’anticipo iniziale quando serve. Dal sesto intervallo usa la velocità appresa. Restano validi il margine e il limite massimo del gruppo.
+
+**Aggiornamento** — Riavviare Home Assistant e ricaricare la pagina web. Non serve modificare lo YAML o registrare una nuova risorsa.
 
 ## Card installata automaticamente e diagnostica — 0.2.13
 
