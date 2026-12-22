@@ -6,7 +6,7 @@ import unittest
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "custom_components" / "ariabox_scheduler"))
-from winter import WinterModel, learn, plan
+from winter import WinterModel, blend, learn, plan
 
 
 def series(values, mode='heat', external=5, start=0):
@@ -79,3 +79,30 @@ class WinterTests(unittest.TestCase):
         lead, _, temp, _ = plan(cold, 19, 19, 5, {}, 90)
         self.assertLess(lead, 90)
         self.assertAlmostEqual(temp, 18.5)
+
+    def test_progressive_rates_are_independent(self):
+        for n in range(5):
+            for m in range(5):
+                unit = WinterModel(2 if n else None, 0 if m else None, n, m, n*6)
+                result = blend(unit, self.model)
+                self.assertEqual(result.heat_per_hour, 1+n/4)
+                self.assertAlmostEqual(result.loss_per_hour, .02*(1-m/4))
+                self.assertEqual((result.heat_unit_pct, result.loss_unit_pct), (25*n, 25*m))
+                self.assertEqual((result.warmups, result.cooldowns), (n, m))
+
+    def test_provisional_measurements_require_matching_reference(self):
+        off = series([5+14*math.exp(-0.04*i/12) for i in range(13)], 'off')
+        unit = learn(combine(self.step, off, off), self.now, 19, 5, 10, provisional=True)
+        result = blend(unit, self.model)
+        self.assertEqual(result.heat_unit_pct, 25)
+        self.assertEqual(result.loss_unit_pct, 50)
+        self.assertAlmostEqual(result.loss_per_hour, .03)
+        partial = blend(unit, WinterModel(None, 0, 2, 3, 24))
+        self.assertIsNone(partial.heat_unit_pct)
+        self.assertIsNone(partial.heat_per_hour)
+        self.assertAlmostEqual(partial.loss_per_hour, .02)
+        empty = WinterModel(None, None, 0, 0, 0)
+        self.assertIsNone(blend(unit, empty).loss_per_hour)
+        self.assertEqual(blend(self.model, empty).heat_unit_pct, 100)
+        self.assertEqual(blend(self.model, empty).loss_unit_pct, 100)
+        self.assertEqual(blend(WinterModel(2, 0, 6, 8, 36), self.model).heat_per_hour, 2)
