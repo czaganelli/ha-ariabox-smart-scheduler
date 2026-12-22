@@ -2,10 +2,11 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
-## 0.2.20 — in preparazione
+## 0.2.20 — 2026-12-22
 
 - La scheda mostra il prossimo turno utile senza il conteggio dei turni esclusi. Restano attivi il filtro per festività e chiusure e gli avvisi di errore dei calendari.
 - In **Configura → Chiusure, festività e sensori** ora puoi svuotare e salvare uno o entrambi i campi dei calendari. La 0.2.19 ripristinava la selezione precedente. Lo scollegamento conserva gli eventi in Home Assistant e i calendari di lavoro dei reparti.
+- Dopo l’aggiornamento riavvia Home Assistant e ricarica la pagina della dashboard.
 
 ## 0.2.19 — 2026-12-22
 
