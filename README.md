@@ -2,6 +2,24 @@
 
 Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.15**.
 
+## Partenze indipendenti e motivo di accensione — in preparazione
+
+Ogni Ariabox calcola il proprio anticipo di riscaldamento o raffrescamento. Per esempio, per un turno alle 07:00 una macchina che richiede 90 minuti può partire alle 05:30 e una che richiede 30 minuti alle 06:30. Durante il turno rimane la gestione ordinaria di reparto. Calendario, setpoint di lavoro, soglia Stby, riserva, margine e limite massimo restano condivisi. Restano validi i tempi minimi di spegnimento e il distanziamento degli avvii.
+
+Lo storico individuale è salvato separatamente per ogni `entity_id` climate. Le medie della versione 0.2.15 restano archiviate. Per ogni unità che ha bisogno di calore o raffrescamento si usa la riserva configurata finché mancano dati sufficienti. In questa fase più macchine possono avere lo stesso orario. In inverno servono almeno tre salite per stimare la velocità e tre pause valide per la dispersione. Ogni macchina apprende dal proprio sensore anche quando le altre sono già accese.
+
+Nella scheda ogni riga riporta il motivo di funzionamento, l’orario e i minuti di anticipo della macchina. Il dettaglio mostra temperatura, campioni, velocità e motivo del calcolo. In Solo monitoraggio le simulazioni registrano anche l’unità. Le forzature manuali sono escluse e una lettura mancante non impedisce il calcolo delle altre.
+
+- **Stby · spenta** indica una macchina ferma con protezione abilitata.
+- **Mantenimento** indica una macchina accesa per la soglia ridotta. La logica di mantenimento conserva la soglia e l’isteresi del reparto tra le unità ancora in attesa.
+- **Riscaldamento in anticipo** indica il preriscaldamento al setpoint di lavoro prima del turno.
+- **Riscaldamento normale** indica il funzionamento durante il turno.
+- **Manuale** indica una forzatura individuale dello Scheduler.
+
+La dicitura descrive la funzione assegnata alla macchina accesa. L’attività istantanea del compressore è un dato distinto.
+
+Per le automazioni il sensore diagnostico contiene `anticipi_unita`, indicizzato per entità climate. I campi di reparto `prima_unita`, `prossima_accensione` e `anticipo_minuti` riassumono la prima previsione utile. Il riepilogo espone `mantenimento_dettaglio[entity_id].fase` per la Ariabox Card.
+
 ## Anticipo invernale — 0.2.15
 
 Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina web. La scheda è inclusa nello Scheduler. Non serve modificare lo YAML né azzerare lo storico.
