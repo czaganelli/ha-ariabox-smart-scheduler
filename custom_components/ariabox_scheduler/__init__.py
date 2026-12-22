@@ -396,7 +396,9 @@ class Engine:
             )
             want=False;target=base
             if protection:
-                target=17
+                # Working target is the lowest generally supported value; each
+                # individual unit is clamped to its reported climate min_temp.
+                target=16
                 if valid:
                     low=min(valid);hold=g.get('vacation_temp',10);h=g.get('vacation_hysteresis',1)
                     want=(low<hold+h if running else low<=hold-h)
@@ -428,7 +430,7 @@ class Engine:
                 commands=[]
                 for e,st in zip(units,states):
                     a=st.attributes
-                    value=max(17,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
+                    value=max(16,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
                     actual=a.get('temperature')
                     if actual is None or abs(float(actual)-value)>.05:
                         commands.append(self.call(e,'set_temperature',temperature=value))
@@ -450,7 +452,7 @@ class Engine:
             commands=[]
             for e,st in zip(units,states):
                 a=st.attributes
-                value=max(17,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
+                value=max(16,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
                 actual=a.get('temperature')
                 if st.state=='off' or protection or self.offset.get(key,0):
                     if actual is None or abs(float(actual)-value)>.05:commands.append(self.call(e,'set_temperature',temperature=value))
