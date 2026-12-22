@@ -7,7 +7,14 @@ from datetime import timedelta
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.loader import async_get_integration
+from pathlib import Path
+
 DOMAIN='ariabox_scheduler'
+CARD_PATH='/ariabox_scheduler_card.js'
+CARD_URL_KEY=f'{DOMAIN}_card_url'
 MANUAL_DURATIONS=(0,60,120,240,480)
 MANUAL_START_SCHEMA=vol.Schema({
     vol.Required('entity_id'):cv.entity_id,
@@ -28,6 +35,21 @@ async def manual_command(hass,call,start):
     else:
         await engine.manual_stop(target)
 _LOG=logging.getLogger(__name__)
+
+async def async_setup(hass, config):
+    """Serve the bundled Lovelace card once and version its frontend URL."""
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(
+            CARD_PATH,
+            str(Path(__file__).with_name('ariabox_scheduler_card.js')),
+            False,
+        )
+    ])
+    integration = await async_get_integration(hass, DOMAIN)
+    hass.data[CARD_URL_KEY] = f'{CARD_PATH}?v={integration.version}'
+    return True
+
+
 async def async_setup_entry(hass,entry):
     engine=Engine(hass,entry)
     await engine.load()
@@ -41,11 +63,9 @@ async def async_setup_entry(hass,entry):
         hass.services.async_register(DOMAIN,'manual_stop',stop_manual,schema=MANUAL_STOP_SCHEMA)
     entry.async_on_unload(async_track_time_interval(hass,engine.tick,timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(reload))
-    if not hass.data.get(DOMAIN+"_card_registered"):
-        from homeassistant.components.http import StaticPathConfig
-        from pathlib import Path
-        await hass.http.async_register_static_paths([StaticPathConfig("/ariabox_scheduler_card.js",str(Path(__file__).with_name("ariabox_scheduler_card.js")),False)])
-        hass.data[DOMAIN+"_card_registered"]=True
+    # The card is available in the dashboard picker without users manually
+    # adding a Lovelace resource. Installing it never adds it to a dashboard.
+    add_extra_js_url(hass, hass.data[CARD_URL_KEY])
     return True
 async def reload(hass,entry):
     # Keep runtime timers across configuration changes.
@@ -60,6 +80,8 @@ async def async_unload_entry(hass,entry):
     if not hass.data.get(DOMAIN):
         hass.services.async_remove(DOMAIN,'manual_start')
         hass.services.async_remove(DOMAIN,'manual_stop')
+        # Single config entry today; safe also if several entries are added.
+        remove_extra_js_url(hass, hass.data[CARD_URL_KEY])
     return True
 class Engine:
     def __init__(self,hass,entry):
