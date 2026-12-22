@@ -2,9 +2,22 @@
 
 Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.14**.
 
+## Anticipo invernale — in collaudo
+
+Per ogni reparto, lo Scheduler rilegge lo storico già raccolto e stima due grandezze distinte.
+
+- **Riscaldamento**. Misura il tempo dall’avvio osservato fino alla prima di due letture consecutive che raggiungono il setpoint di lavoro. Conta anche i minuti con temperatura stabile o in calo. Per esempio, un aumento di 1 °C in un’ora vale 1 °C/h anche se il sensore cambia valore soltanto all’ultima lettura.
+- **Dispersione**. Quando tutte le unità sono spente, stima quanto velocemente si riduce la differenza tra temperatura interna ed esterna. Per il periodo futuro assume costante la temperatura esterna attuale. Se il mantenimento è abilitato, limita il calo previsto alla soglia di intervento Stby (temperatura impostata meno isteresi), senza alzare una temperatura già inferiore.
+
+Servono almeno tre periodi validi per ciascuna stima. La mediana ponderata privilegia dati recenti e condizioni esterne simili. Una salita deve iniziare dopo uno spegnimento osservato, partire almeno 0,5 °C sotto il setpoint e durare almeno 15 minuti. Una pausa richiede almeno un’ora, letture esterne per almeno l’80% dei campioni e una differenza iniziale interno-esterno di almeno 2 °C. Le interruzioni superiori a 12 minuti separano le misure.
+
+Durante il lavoro il raffreddamento previsto comincia alla fine del turno. Il calcolo cerca l’ora in cui avviare le unità considerando la dispersione solo fino alla partenza e aggiunge il margine una sola volta. Se mancano dati sulla dispersione, la temperatura esterna o l’orario di fine lavoro, usa la temperatura interna misurata. Se manca la velocità di riscaldamento, usa l’anticipo di riserva quando serve. Rimane valido il limite massimo del gruppo.
+
+La scheda mostra la temperatura prevista alla partenza quando applica la dispersione. Espandere il reparto per vedere il numero di salite e pause valide. La previsione durante il lavoro è informativa. Fuori orario il preavvio richiede anche che la temperatura misurata sia scesa sotto la soglia configurata. Una volta iniziato, l’anticipo conserva la propria ora di inizio per il turno. In **Solo monitoraggio** si può confrontare la stima con i dati reali senza inviare comandi.
+
 ## Previsione del prossimo turno — 0.2.14
 
-Anche mentre il calendario è acceso, la card mostra l’inizio del prossimo turno, l’accensione prevista e l’anticipo stimato. La stima usa la temperatura media **attuale** del gruppo e si aggiorna durante il giorno. Non prevede il raffreddamento notturno. Se la media è già entro la soglia configurata, l’anticipo può essere zero e aumentare dopo lo spegnimento.
+Nella versione 0.2.14, anche mentre il calendario è acceso la card mostra l’inizio del prossimo turno, l’accensione prevista e l’anticipo stimato. La stima usa la temperatura media **attuale** del gruppo e si aggiorna durante il giorno. Non prevede il raffreddamento notturno. Se la media è già entro la soglia configurata, l’anticipo può essere zero e aumentare dopo lo spegnimento.
 
 In tutti i layout la card spiega un anticipo nullo o una stima assente. Durante un blocco o una chiusura mostra l’orario nominale del turno e lascia vuota la previsione di accensione. Espandere il gruppo per vedere il criterio di calcolo e il numero di intervalli validi.
 
