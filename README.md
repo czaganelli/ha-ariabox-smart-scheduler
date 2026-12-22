@@ -1,6 +1,16 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.18**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.19**.
+
+## Festività e chiusure nella previsione — 0.2.19
+
+Lo Scheduler confronta i turni di ogni reparto con gli eventi dei calendari di festività e chiusure configurati per i prossimi 14 giorni. La scheda mostra il primo turno utile e il numero di turni esclusi. Le date degli eventi di giornata intera seguono il fuso orario di Home Assistant. La data di fine è esclusa.
+
+- Se il 23 dicembre è festivo e ci sono turni il 23 e il 24 alle 07:00, la sera del 22 la scheda indica il 24 alle 07:00. Anche un turno festivo all’01:00 viene escluso prima che possa partire il preriscaldamento della sera precedente.
+- Se la chiusura termina alle 09:00 e il turno va dalle 07:00 alle 16:00, il primo orario utile è alle 09:00. L’anticipo non può precedere la riapertura.
+- Se non ci sono turni utili, la scheda lascia vuoto l’orario. Se la lettura di un calendario necessario fallisce, lo Scheduler sospende l’anticipo e la scheda segnala il problema.
+
+Durante una chiusura attiva la scheda può mostrare il prossimo turno utile, ma nasconde la previsione di accensione. Il mantenimento Stby continua a funzionare per singola macchina se abilitato e consentito. Gli eventi sono riletti a intervalli di circa un minuto. Dopo l’aggiornamento riavvia Home Assistant e ricarica la pagina. Restano valide le associazioni dei calendari già salvate.
 
 ## Mantenimento individuale — 0.2.18
 
@@ -394,7 +404,7 @@ La cartella `custom_components/ariabox_scheduler/brand/` contiene i loghi utiliz
 La modifica è predisposta in `main` per il prossimo tag, senza cambiare la release **0.2.3** già pubblicata.
 
 ## Limiti e sicurezza
-Le funzionalità pubblicate sono state provate dall'utente su più impianti Home Assistant reali. La previsione riguarda eventi entro 24 ore fuori orario e fuori chiusura. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
+Le funzionalità pubblicate sono state provate dall'utente su più impianti Home Assistant reali. La previsione considera i prossimi 14 giorni e tiene conto di festività e chiusure configurate. Nessuna importazione Recorder, previsione meteo o calendario multiplo per gruppo ancora pubblicati. Il modello apprende dai nuovi campioni. Nessuna garanzia di evitare importazione dalla rete. Il comando manuale OFF durante l'orario può essere seguito da riavvio su soglia. Verificare set_temperature a macchina spenta. Non sostituisce protezioni hardware o antigelo indipendenti.
 
 ## Documentazione
 [Manuale italiano](docs/MANUALE_IT_0.2.1.md) · [Changelog](CHANGELOG.md) · [Ariabox Modbus](https://github.com/czaganelli/ha-ariabox) · [Ariabox Card](https://github.com/czaganelli/ha-ariabox-card)
