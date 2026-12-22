@@ -4,19 +4,148 @@ class AriaboxSchedulerCard extends HTMLElement {
  set hass(h){this._hass=h;this.render()}
  getCardSize(){return 5}
  render(){
- if(!this.config||!this._hass)return;
- const states=this._hass.states,esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=(v,d=1)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('it-IT',{maximumFractionDigits:d,minimumFractionDigits:d}),date=v=>v&&!isNaN(Date.parse(v))?new Date(v).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
- const root=states[this.config.entity]||Object.values(states).find(s=>/^sensor\.ariabox_scheduler_.*_riepilogo$/.test(s.entity_id)),a=root?.attributes||{},groups=a.gruppi||{},mini=this.config.layout==='mini',extended=this.config.layout==='extended';
- const manualState=root?states[root.entity_id.replace(/_riepilogo$/,'_manuale')]:null,overrides=manualState?.attributes?.forzature||{};
- const units=[...new Set(Object.values(groups).flatMap(g=>g.units||[]))],running=u=>states[u]&&!['off','unknown','unavailable'].includes(states[u].state);
- const metric=(n,v)=>'<div><small>'+esc(n)+'</small><b>'+esc(v)+'</b></div>';
- const find=(key,suffix)=>Object.values(states).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&s.entity_id.endsWith(suffix)&&(s.attributes.gruppo===key||s.attributes.friendly_name==='Ariabox '+key+(suffix==='_diagnostica'?' diagnostica':' ultima accensione simulata')));
- const energy=(u,k)=>{const suffix=u.split('.')[1];const id=this.config.entities?.[u]?.[k]||'sensor.'+(k==='power'?'consumo_istantaneo_':'consumo_')+suffix;const s=states[id];return s&&Number.isFinite(Number(s.state))?Number(s.state)*(s.attributes.unit_of_measurement==='W'?.001:1):null};
- const sum=k=>{const values=units.map(u=>energy(u,k));return values.length&&values.every(v=>v!==null)?num(values.reduce((a,b)=>a+b,0),k==='power'?2:0)+(k==='power'?' kW':' kWh'):'—'};
- this.shadowRoot.innerHTML='<style>ha-card{padding:14px;color:var(--primary-text-color)}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:700}small{display:block;color:var(--secondary-text-color)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.group{border-top:1px solid var(--divider-color);padding:10px 0}button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%}.on{color:var(--success-color,#27934b)}.warn{color:var(--warning-color,#c78a00)}.history{font-size:12px;line-height:1.6}</style><ha-card><header><span>ARIABOX <small>Smart Scheduler</small></span><span class="warn">'+esc(root?.state||'In attesa di dati')+'</span></header>'+(!root?'<p>Attendere il primo ciclo dello Scheduler.</p>':'<div class="grid">'+metric('Stagione',a.stagione==='heat'?'Inverno':'Estate')+metric('Esterna',num(a.temperatura_esterna)+' °C')+metric('UTA ON',units.filter(running).length+' / '+units.length)+metric('Forzature manuali',Object.keys(overrides).length)+metric('Potenza',sum('power'))+(!mini?metric('Energia totale',sum('energy'))+metric('Surplus FV',num(a.surplus_kw)+' kW'):'')+'</div><small>'+esc(a.blocco?'Blocco manuale':a.chiusura?'Chiusura o calendario non disponibile':'Nessuna chiusura rilevata')+'</small>'+Object.entries(groups).map(([key,g])=>{const manuals=(g.units||[]).filter(unit=>overrides[unit]).map(unit=>unit.split('.')[1]+' · '+(overrides[unit].expires_at?date(overrides[unit].expires_at):'Senza scadenza'));
- const d=find(key,'_diagnostica')?.attributes||{},history=find(key,'_ultima_accensione_simulata')?.attributes?.storico||[],us=g.units||[],open=extended||this.open.has(key);return '<section class="group"><button data-group="'+esc(key)+'"><span class="row"><b>'+esc(key)+(g.enabled===false?' · DISABILITATO':(a.monitoraggio_generale||g.monitor_only===true)?' · SOLO MONITORAGGIO':'')+'</b><span class="'+(us.some(running)?'on':'')+'">'+us.filter(running).length+'/'+us.length+' ON '+(open?'▾':'▸')+'</span></span></button><div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b><small>Anticipo: '+num(d.anticipo_minuti,0)+(Number.isFinite(Number(d.anticipo_minuti))&&d.anticipo_minuti!=null?' min':'')+'</small></div>'+(manuals.length?'<small class="on">MANUALE: '+esc(manuals.join(' | '))+'</small>':'')+'<small>Prossima accensione: '+esc(date(d.prossima_accensione||d.prossimo_turno))+'</small>'+(open?'<div class="grid">'+metric('Gruppo',g.enabled===false?'Disabilitato':'Abilitato')+metric('Solo monitoraggio',(a.monitoraggio_generale||g.monitor_only===true)?'Attivo':'Disattivato')+metric('Calendario',g.calendar)+metric('Campioni',d.campioni)+metric('Offset FV',num(d.offset_fv)+' °C')+metric('Mantenimento',d.protezione_abilitata?'Abilitato':'Non abilitato')+metric('Anticipo automatico',g.adaptive===false?'Disattivato':a.gruppi&&d.anticipo_automatico===false?'Disattivato':'Abilitato')+metric('Mantenimento setpoint',d.mantenimento_setpoint?'Attivo':(a.monitoraggio_generale||g.monitor_only===true)?'Solo monitoraggio':'Non attivo')+metric('Disponibilità',d.disponibile===true?'OK':d.disponibile===false?'Controllare UTA':'—')+'</div><small>Ultime simulazioni</small><div class="history">'+(history.slice(-5).reverse().map(r=>esc(date(r.accensione_simulata))+' · '+num(r.anticipo_minuti,0)+' min').join('<br>')||'Nessuna')+'</div>':'')+'</section>'}).join(''))+'</ha-card>';
- this.shadowRoot.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>{const k=b.dataset.group;this.open.has(k)?this.open.delete(k):this.open.add(k);this.render()});
+  if(!this.config||!this._hass)return;
+  const states=this._hass.states;
+  const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const numeric=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));
+  const num=(v,d=1)=>numeric(v)?Number(v).toLocaleString('it-IT',{maximumFractionDigits:d,minimumFractionDigits:d}):'—';
+  const date=v=>v&&!isNaN(Date.parse(v))?new Date(v).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+  const show=(label,value)=>'<div class="metric"><small>'+esc(label)+'</small><b>'+esc(value)+'</b></div>';
+  const flag=(message,bad=false)=>'<div class="'+(bad?'issue':'info')+'">'+esc(message)+'</div>';
+  const root=states[this.config.entity]||Object.values(states).find(s=>/^sensor\.ariabox_scheduler_.*_riepilogo$/.test(s.entity_id));
+  const a=root?.attributes||{},groups=a.gruppi||{},mini=this.config.layout==='mini',extended=this.config.layout==='extended';
+  const manualState=root?states[root.entity_id.replace(/_riepilogo$/,'_manuale')]:null;
+  const overrides=manualState?.attributes?.forzature||{},maintenance=a.mantenimento_dettaglio||{};
+  const units=[...new Set(Object.values(groups).flatMap(g=>g.units||[]))];
+  const running=u=>!!states[u]&&!['off','unknown','unavailable'].includes(states[u].state);
+  const energy=(u,k)=>{
+   const suffix=u.split('.')[1];
+   const id=this.config.entities?.[u]?.[k]||'sensor.'+(k==='power'?'consumo_istantaneo_':'consumo_')+suffix;
+   const s=states[id];
+   return s&&numeric(s.state)?Number(s.state)*(s.attributes.unit_of_measurement==='W'?.001:1):null;
+  };
+  const sum=k=>{
+   const values=units.map(u=>energy(u,k));
+   return values.length&&values.every(v=>v!==null)?
+     num(values.reduce((acc,b)=>acc+b,0),k==='power'?2:0)+(k==='power'?' kW':' kWh'):'—';
+  };
+  const find=(key,suffix)=>Object.values(states).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&s.entity_id.endsWith(suffix)&&
+   (s.attributes.gruppo===key||s.attributes.friendly_name==='Ariabox '+key+(suffix==='_diagnostica'?' diagnostica':' ultima accensione simulata')));
+  const cardStyles='<style>'+
+    'ha-card{padding:14px;color:var(--primary-text-color)}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:700;flex-wrap:wrap}'+
+    'small{display:block;color:var(--secondary-text-color);font-size:12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}'+
+    '.metric{min-width:0;overflow-wrap:anywhere}.metric b{display:block;margin-top:3px;font-size:13px;font-weight:600}.group{border-top:1px solid var(--divider-color);padding:10px 0}'+
+    'button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%;padding:0}.on{color:var(--success-color,#27934b)}'+
+    '.warn{color:var(--warning-color,#c78a00)}.history{font-size:12px;line-height:1.6}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
+    '.unit .row{align-items:flex-start}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
+    '.info{border-left-color:var(--divider-color)}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
+    '</style>';
+  let body='<header><span>ARIABOX <small>Smart Scheduler</small></span><span class="'+(root?.state==='attivo'?'on':'warn')+'">'+esc(root?.state||'In attesa di dati')+'</span></header>';
+  if(!root){
+   body+='<p>Riepilogo Scheduler non trovato. Controllare che l’integrazione sia configurata e che abbia eseguito il primo ciclo.</p>';
+  }else{
+   body+='<div class="grid">'+
+      show('Stagione',a.stagione==='heat'?'Inverno':a.stagione==='cool'?'Estate':'—')+
+      show('Esterna',num(a.temperatura_esterna)+' °C')+
+      show('UTA ON',units.filter(running).length+' / '+units.length)+
+      show('Forzature manuali',Object.keys(overrides).length)+
+      show('Potenza',sum('power'))+
+      (mini?'':show('Energia totale',sum('energy'))+show('Surplus FV',num(a.surplus_kw)+' kW'))+
+      '</div>';
+   body+=flag(a.blocco?'Blocco energetico attivo':a.chiusura?'Chiusura o festività attiva':'Nessuna chiusura rilevata',!!a.blocco);
+   if(a.monitoraggio_generale)body+=flag('Scheduler in Solo monitoraggio: nessun comando automatico alle macchine.',true);
+   for(const [key,g] of Object.entries(groups)){
+    const dg=find(key,'_diagnostica'),d=dg?.attributes||{},ds=dg?.state||'non disponibile';
+    const history=find(key,'_ultima_accensione_simulata')?.attributes?.storico||[];
+    const us=g.units||[],open=extended||this.open.has(key),on=us.filter(running).length;
+    const cal=g.calendar?states[g.calendar]:null,calState=cal?.state||'non disponibile';
+    const isCalValid=['on','off'].includes(calState);
+    const unavailable=us.filter(u=>!states[u]||['unknown','unavailable'].includes(states[u].state));
+    const missingTemp=us.filter(u=>!numeric(states[u]?.attributes?.current_temperature));
+    const manual=us.filter(u=>overrides[u]);
+    const stbyActive=us.filter(u=>maintenance[u]?.attivo);
+    const allTemps=us.map(u=>states[u]?.attributes?.current_temperature).filter(numeric).map(Number);
+    const range=allTemps.length?num(Math.min(...allTemps))+'–'+num(Math.max(...allTemps))+' °C':'—';
+    const reasons=[];
+    if(g.enabled===false)reasons.push('Gruppo disabilitato: abilitarlo nelle Opzioni per riprendere la gestione.');
+    if(a.monitoraggio_generale||g.monitor_only===true)reasons.push('Solo monitoraggio: vengono calcolate le previsioni, ma non inviati comandi.');
+    if(a.blocco)reasons.push('Blocco energetico attivo: controllare il sensore di blocco.');
+    if(!isCalValid)reasons.push('Calendario lavoro non disponibile o in stato non valido: controllare '+(g.calendar||'il calendario configurato')+'.');
+    if(unavailable.length)reasons.push('UTA non disponibili: '+unavailable.join(', ')+'. Verificare driver e Modbus.');
+    if(missingTemp.length)reasons.push('Temperatura ambiente mancante: '+missingTemp.join(', ')+'.');
+    if(!us.length)reasons.push('Gruppo senza macchine associate.');
+    if(!dg)reasons.push('Sensore diagnostico del gruppo non trovato: controllare il primo ciclo Scheduler.');
+    if(dg?.last_updated&&Date.now()-Date.parse(dg.last_updated)>180000)reasons.push('Diagnostica non aggiornata da oltre tre minuti: controllare registro eventi e Scheduler.');
+    if(manual.length)reasons.push('Forzature manuali attive su '+manual.length+' unità: quelle macchine sono escluse dal controllo automatico.');
+    const extendedMetrics='<div class="grid">'+
+       show('Stato del gruppo',ds)+
+       show('Calendario lavoro',g.calendar||'Non configurato')+
+       show('Stato calendario',calState)+
+       show('Ultimo aggiornamento',date(dg?.last_updated))+
+       show('Temperatura minima/massima',range)+
+       show('Setpoint lavoro',num(d.temperatura_obiettivo)+' °C')+
+       show('Mantenimento Stby',g.vacation_protection?'Abilitato':'Disabilitato')+
+       show('Soglia mantenimento',num(g.vacation_temp??10)+' °C')+
+       show('Isteresi mantenimento','± '+num(g.vacation_hysteresis??1)+' °C')+
+       show('UTA in Stby',stbyActive.length+' / '+us.length)+
+       show('Solo monitoraggio',(a.monitoraggio_generale||g.monitor_only===true)?'Sì':'No')+
+       show('Blocco energetico',a.blocco?'Attivo':'Non attivo')+
+       show('Campioni apprendimento',d.campioni??'—')+
+       show('Offset FV',num(d.offset_fv)+' °C')+
+       show('Anticipo automatico',d.anticipo_automatico===false?'Disabilitato':'Abilitato')+
+       show('Mantenimento setpoint',d.mantenimento_setpoint?'Attivo':'Non attivo')+
+       show('Turno successivo',date(d.prossimo_turno))+
+       show('Accensione prevista',date(d.prossima_accensione))+
+       show('Disponibilità gruppo',d.disponibile===true?'OK':d.disponibile===false?'Controllare UTA':'—')+
+       '</div>';
+    let unitDetails='';
+    for(const entity of us){
+     const st=states[entity],p=st?.attributes||{},override=overrides[entity],m=maintenance[entity];
+     const state=st?.state||'non disponibile';
+     const label=p.friendly_name||entity;
+     const minTemp=Math.max(16,Number(p.min_temp??17));
+     unitDetails+='<div class="unit"><div class="row"><b>'+esc(label)+'</b><b class="'+(running(entity)?'on':'')+'">'+esc(state)+'</b></div>'+
+       '<small>'+esc(entity)+'</small>'+
+       '<small>Ambiente: '+num(p.current_temperature)+' °C · Setpoint: '+num(p.temperature)+' °C · Minimo operativo: '+(numeric(minTemp)?num(minTemp)+' °C':'—')+'</small>'+
+       '<small>Stby: '+esc(m?m.attivo?'attivo':m.motivo:'nessun dato diagnostico')+
+       (override?' · Forzatura fino a '+esc(override.expires_at?date(override.expires_at):'termine manuale'):'')+'</small></div>';
+    }
+    const groupSummary='<section class="group"><button data-group="'+esc(key)+'"><span class="row"><b>'+esc(key)+
+       (g.enabled===false?' · DISABILITATO':(a.monitoraggio_generale||g.monitor_only===true)?' · SOLO MONITORAGGIO':'')+
+       '</b><span class="'+(on?'on':'')+'">'+on+'/'+us.length+' ON '+(open?'▾':'▸')+'</span></span></button>'+
+       '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
+       '<small>Anticipo: '+num(d.anticipo_minuti,0)+(numeric(d.anticipo_minuti)?' min':'')+'</small></div>'+
+       '<small>Prossima accensione: '+date(d.prossima_accensione||d.prossimo_turno)+'</small>'+
+       (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
+       (reasons.length?'<small class="warn">'+reasons.length+' segnalazioni: espandi il gruppo per i dettagli</small>':'');
+    if(open){
+     let notes=reasons.map(x=>flag(x,true)).join('');
+     if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
+     if(!d.prossimo_turno)notes+=flag('Nessun turno futuro disponibile nei prossimi 14 giorni; controllare gli eventi del calendario.');
+     if(numeric(d.campioni)&&Number(d.campioni)<6&&d.anticipo_automatico!==false)notes+=flag('Apprendimento ancora limitato: l’anticipo può utilizzare il valore iniziale.',false);
+     if(a.chiusura)notes+=flag('Chiusura attiva: il mantenimento invernale può intervenire alla soglia configurata.',false);
+     body+=groupSummary+'<div class="details">'+
+       '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+
+       '<div class="subtitle">Indicazioni e controlli</div><div class="notes">'+notes+'</div>'+
+       '<div class="subtitle">Dettaglio macchine ('+us.length+')</div>'+unitDetails+
+       '<div class="subtitle">Ultime simulazioni</div><div class="history">'+
+       (history.slice(-5).reverse().map(r=>esc(date(r.accensione_simulata))+' · '+num(r.anticipo_minuti,0)+' min').join(' | ')||'Nessuna')+
+       '</div></div></section>';
+    }else{
+     body+=groupSummary+'</section>';
+    }
+   }
+  }
+  this.shadowRoot.innerHTML=cardStyles+'<ha-card>'+body+'</ha-card>';
+  this.shadowRoot.querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>{
+   const key=button.dataset.group;this.open.has(key)?this.open.delete(key):this.open.add(key);this.render();
+  });
  }
 }
-customElements.define('ariabox-scheduler-card',AriaboxSchedulerCard);
-window.customCards=window.customCards||[];window.customCards.push({type:'ariabox-scheduler-card',name:'Ariabox Smart Scheduler',description:'Riepilogo reparti e monitoraggio'});
+if(!customElements.get('ariabox-scheduler-card')){
+ customElements.define('ariabox-scheduler-card',AriaboxSchedulerCard);
+}
+window.customCards=window.customCards||[];
+if(!window.customCards.some(c=>c.type==='ariabox-scheduler-card')){
+ window.customCards.push({type:'ariabox-scheduler-card',name:'Ariabox Smart Scheduler',description:'Riepilogo e diagnostica gruppi HVAC'});
+}
