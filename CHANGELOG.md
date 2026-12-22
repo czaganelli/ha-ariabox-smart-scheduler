@@ -2,6 +2,14 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.17 — 2026-12-22
+
+- Rispetto alla 0.2.16, lo Scheduler usa subito lo storico recente del reparto se contiene almeno tre cicli validi per la stima interessata. L’archivio rimane in sola lettura.
+- Il peso della macchina cresce dallo 0% al 100% a passi del 25% per ciclo valido, separatamente per riscaldamento e dispersione. Le partenze restano individuali.
+- Se il reparto non ha dati sufficienti, restano le regole della 0.2.16, inclusa la riserva quando serve calore e manca una velocità attendibile.
+- La scheda inclusa mostra fonti, percentuali, cicli validi, velocità, calo stimato in un’ora e temperatura di partenza per ogni Ariabox.
+- Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina. Nessuna modifica richiesta ai driver o alle altre card.
+
 ## 0.2.16 — 2026-12-22
 
 - Anticipo, storico e simulazione separati per ogni Ariabox, in inverno e in estate. Calendario e setpoint restano comuni al reparto.
