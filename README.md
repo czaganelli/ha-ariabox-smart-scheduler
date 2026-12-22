@@ -2,6 +2,17 @@
 
 Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.17**.
 
+## Mantenimento individuale — in preparazione
+
+La temperatura di mantenimento e l'isteresi restano definite **una sola volta per reparto**. In inverno, quando è attiva la protezione Stby, ciascuna Ariabox decide autonomamente se accendersi o spegnersi leggendo **la propria** temperatura ambiente, senza usare il minimo delle altre unità.
+
+Con soglia di 15 °C e isteresi ±1 °C:
+- Una macchina spenta può partire a **14 °C o meno**.
+- Una macchina già accesa rimane in mantenimento finché è **sotto 16 °C**, rispettando il tempo minimo di accensione.
+- Le altre Ariabox rimangono in Stby, anche se una è più fredda.
+
+L'anticipo individuale continua ad avere precedenza sul mantenimento, e durante il turno rimane il normale controllo del reparto. Restano invariati i minimi operativi delle macchine: 16 °C per le Current e 17 °C per le Legacy. L'indicazione **Stby** descrive la protezione attiva anche quando la macchina è fisicamente spenta. Nessuna modifica alle configurazioni salvate o allo storico.
+
 ## Anticipo invernale con apprendimento progressivo — 0.2.17
 
 Aggiornare lo Scheduler, riavviare Home Assistant e ricaricare la pagina. La scheda è inclusa. Lo storico individuale della 0.2.16 continua a crescere. L’archivio delle medie precedenti viene letto senza modificarlo, usando il nome esatto del reparto e la finestra di apprendimento configurata (10 giorni di default).
