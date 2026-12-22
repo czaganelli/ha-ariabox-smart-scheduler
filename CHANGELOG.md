@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.16 — 2026-12-22
+
+- Anticipo, storico e simulazione separati per ogni Ariabox, in inverno e in estate. Calendario e setpoint restano comuni al reparto.
+- La scheda mostra orario e durata del preavvio per macchina e distingue Stby, mantenimento, anticipo, turno normale e manuale.
+- Conservato lo storico delle medie precedenti. L’apprendimento individuale inizia con nuovi campioni e utilizza la riserva configurata quando necessario.
+- Riavviare Home Assistant dopo l’aggiornamento e ricaricare la pagina. Per vedere il motivo di accensione anche sulla card della singola macchina, aggiornare [Ariabox Card alla 1.2.27](https://github.com/czaganelli/ha-ariabox-card/releases/tag/1.2.27).
+
 ## 0.2.15 — 2026-12-22
 
 - Anticipo invernale per reparto basato sui tempi di salita fino al setpoint, incluse le fasi stabili e i cali temporanei.
