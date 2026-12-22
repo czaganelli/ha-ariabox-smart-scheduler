@@ -12,7 +12,7 @@ class AriaboxSchedulerCard extends HTMLElement {
   const date=v=>v&&!isNaN(Date.parse(v))?new Date(v).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
   const show=(label,value)=>'<div class="metric"><small>'+esc(label)+'</small><b>'+esc(value)+'</b></div>';
   const flag=(message,bad=false)=>'<div class="'+(bad?'issue':'info')+'">'+esc(message)+'</div>';
-  const root=states[this.config.entity]||Object.values(states).find(s=>/^sensor\.ariabox_scheduler_.*_riepilogo$/.test(s.entity_id));
+  let all; const root=states[this.config.entity]||(all??=Object.values(states)).find(s=>/^sensor\.ariabox_scheduler_.*_riepilogo$/.test(s.entity_id));
   const a=root?.attributes||{},groups=a.gruppi||{},mini=this.config.layout==='mini',extended=this.config.layout==='extended';
   const manualState=root?states[root.entity_id.replace(/_riepilogo$/,'_manuale')]:null;
   const overrides=manualState?.attributes?.forzature||{},maintenance=a.mantenimento_dettaglio||{};
@@ -29,7 +29,7 @@ class AriaboxSchedulerCard extends HTMLElement {
    return values.length&&values.every(v=>v!==null)?
      num(values.reduce((acc,b)=>acc+b,0),k==='power'?2:0)+(k==='power'?' kW':' kWh'):'—';
   };
-  const find=(key,suffix)=>Object.values(states).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&s.entity_id.endsWith(suffix)&&
+  const find=(key,suffix)=>(all??=Object.values(states)).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&s.entity_id.endsWith(suffix)&&
    (s.attributes.gruppo===key||s.attributes.friendly_name==='Ariabox '+key+(suffix==='_diagnostica'?' diagnostica':' ultima accensione simulata')));
   const cardStyles='<style>'+
     'ha-card{padding:14px;color:var(--primary-text-color)}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:700;flex-wrap:wrap}'+
@@ -57,7 +57,7 @@ class AriaboxSchedulerCard extends HTMLElement {
    if(a.monitoraggio_generale)body+=flag('Scheduler in Solo monitoraggio: nessun comando automatico alle macchine.',true);
    for(const [key,g] of Object.entries(groups)){
     const dg=find(key,'_diagnostica'),d=dg?.attributes||{},ds=dg?.state||'non disponibile';
-    const history=find(key,'_ultima_accensione_simulata')?.attributes?.storico||[];
+    const history=(extended||this.open.has(key))&&find(key,'_ultima_accensione_simulata')?.attributes?.storico||[];
     const us=g.units||[],open=extended||this.open.has(key),on=us.filter(running).length;
     const cal=g.calendar?states[g.calendar]:null,calState=cal?.state||'non disponibile';
     const isCalValid=['on','off'].includes(calState);
@@ -96,7 +96,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('Dispersione termica',d.dispersione_applicata?'Inclusa nella stima':'Non applicata'):'';
     const plans=d.anticipi_unita;
     const multi=plans&&us.length>1;
-    const extendedMetrics='<div class="grid">'+
+    const extendedMetrics=!open?'':'<div class="grid">'+
        show('Stato del gruppo',ds)+
        show('Calendario lavoro',g.calendar||'Non configurato')+
        show('Stato calendario',calState)+
@@ -159,6 +159,7 @@ class AriaboxSchedulerCard extends HTMLElement {
         (prestart&&!item.anticipo_in_corso&&item.fonte_riscaldamento?' · '+
          (Number(item.anticipo_minuti)>0?heatSource(item):esc(item.motivo_anticipo)):'')+'</small></div>';
      }
+     if(!open)continue;
      const unitPlan=item?'<small>Anticipo: '+lead+' · '+when+'</small>'+
       '<small>'+esc(override?'Forzatura manuale':item.motivo_anticipo)+'</small>'+
       '<small>'+rateLabel+': '+(numeric(item.velocita_appresa_ora)?num(item.velocita_appresa_ora,2)+' °C/h':'—')+
@@ -219,7 +220,10 @@ class AriaboxSchedulerCard extends HTMLElement {
     }
    }
   }
-  this.shadowRoot.innerHTML=cardStyles+'<ha-card>'+body+'</ha-card>';
+  const markup=cardStyles+'<ha-card>'+body+'</ha-card>';
+  if(markup===this.lastMarkup)return;
+  this.shadowRoot.innerHTML=markup;
+  this.lastMarkup=markup;
   this.shadowRoot.querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>{
    const key=button.dataset.group;this.open.has(key)?this.open.delete(key):this.open.add(key);this.render();
   });
