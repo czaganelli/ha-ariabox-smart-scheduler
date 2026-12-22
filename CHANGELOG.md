@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## In preparazione — mantenimento individuale
+
+- Temperatura Stby e isteresi ancora configurate per reparto, ma controllo ON/OFF calcolato per ogni singolo climate sulla propria temperatura.
+- Una Ariabox fredda non avvia più le altre; resta indipendente il rispetto dell'isteresi e del tempo minimo di accensione.
+- Nessuna modifica a calendari, anticipo individuale, setpoint minimi Current/Legacy, configurazioni o storico.
+- Aggiunti test di regressione per l'avvio di una sola macchina, il suo spegnimento autonomo e il tempo minimo di funzionamento. Collaudo sulle macchine reali da effettuare.
+
 ## 0.2.17 — 2026-12-22
 
 - Rispetto alla 0.2.16, lo Scheduler usa subito lo storico recente del reparto se contiene almeno tre cicli validi per la stima interessata. L’archivio rimane in sola lettura.
