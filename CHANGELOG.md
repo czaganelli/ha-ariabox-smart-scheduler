@@ -2,6 +2,12 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## In preparazione
+
+- Anticipo invernale per reparto basato sui tempi di salita fino al setpoint, incluse le fasi stabili e i cali temporanei.
+- Stima del raffreddamento durante la pausa in base ai periodi a impianto spento e alla temperatura esterna attuale. Restano disponibili la riserva, il margine e il limite massimo configurati.
+- La scheda mostra la temperatura prevista alla partenza, il numero di periodi validi e l’inizio dell’anticipo in corso. Riutilizzo dello storico esistente e calcolo estivo invariato.
+
 ## 0.2.14 — 2026-12-22
 
 - Lo Scheduler calcola l’anticipo del prossimo turno anche durante l’orario di lavoro. La previsione usa la temperatura attuale e viene aggiornata a ogni ciclo.
