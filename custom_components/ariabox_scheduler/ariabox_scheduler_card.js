@@ -185,8 +185,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
        (multi?'<small>Anticipi individuali</small>':'<small>Anticipo stimato: '+duration+'</small>')+'</div>'+
        '<small>Prossimo turno: '+date(nextShift)+'</small>'+
-       (d.errore_calendario?'<small class="warn">'+esc(d.errore_calendario)+'</small>':
-        Number(d.turni_esclusi)>0?'<small>Turni esclusi nei prossimi 14 giorni per festività o chiusure: '+num(d.turni_esclusi,0)+'</small>':'')+
+       (d.errore_calendario?'<small class="warn">'+esc(d.errore_calendario)+'</small>':'')+
        (plans&&!multi&&us.length?'<b>'+esc(phaseText(us[0],maintenance[us[0]]?.fase||plans[us[0]]?.fase,overrides[us[0]]))+'</b>':'')+
        (multi?schedule:'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
        (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
