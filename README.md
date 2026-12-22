@@ -1,17 +1,20 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.17**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.18**.
 
-## Mantenimento individuale — in preparazione
+## Mantenimento individuale — 0.2.18
 
-La temperatura di mantenimento e l'isteresi restano definite **una sola volta per reparto**. In inverno, quando è attiva la protezione Stby, ciascuna Ariabox decide autonomamente se accendersi o spegnersi leggendo **la propria** temperatura ambiente, senza usare il minimo delle altre unità.
+Imposta **temperatura di mantenimento e isteresi una sola volta per reparto**. In inverno, fuori turno e durante le chiusure, lo Scheduler usa la temperatura ambiente e lo stato di ciascuna Ariabox per decidere quando accenderla e spegnerla.
 
-Con soglia di 15 °C e isteresi ±1 °C:
-- Una macchina spenta può partire a **14 °C o meno**.
-- Una macchina già accesa rimane in mantenimento finché è **sotto 16 °C**, rispettando il tempo minimo di accensione.
-- Le altre Ariabox rimangono in Stby, anche se una è più fredda.
+Con una soglia di **15 °C** e un’isteresi di **±1 °C**, ogni macchina segue queste regole.
 
-L'anticipo individuale continua ad avere precedenza sul mantenimento, e durante il turno rimane il normale controllo del reparto. Restano invariati i minimi operativi delle macchine: 16 °C per le Current e 17 °C per le Legacy. L'indicazione **Stby** descrive la protezione attiva anche quando la macchina è fisicamente spenta. Nessuna modifica alle configurazioni salvate o allo storico.
+- A **14 °C o meno** può accendersi, rispettando il tempo minimo di spegnimento e il distanziamento degli avvii.
+- Tra **14 °C e 16 °C** conserva il proprio stato. Se è spenta resta in Stby, se è accesa continua il mantenimento.
+- A **16 °C o più** si spegne una volta trascorso il tempo minimo di funzionamento, anche se un’altra macchina del reparto è ancora fredda.
+
+Per esempio, con tre Ariabox spente a 13,0 °C, 15,5 °C e 18,0 °C, solo la prima entra in **Mantenimento**. Le altre due restano in **Stby · spenta**. Il setpoint inviato alla macchina durante il mantenimento rispetta il minimo operativo di 16 °C per le Current e 17 °C per le Legacy.
+
+L’anticipo ha precedenza sul mantenimento della singola macchina. Durante il turno resta attivo il normale controllo del reparto. Dopo l’aggiornamento riavvia Home Assistant. Puoi mantenere le impostazioni e lo storico esistenti.
 
 ## Anticipo invernale con apprendimento progressivo — 0.2.17
 
@@ -205,7 +208,7 @@ lasciare forzature indefinite senza supervisione.
 - Accensione coordinata per reparto e controllo modalità/setpoint durante l'orario.
 - Calendario chiusure e festività opzionale, blocco energetico e protezione vacanze.
 - Adaptive Start con campioni ogni 5 minuti e storico persistente; apprendimento predefinito 10 giorni, anticipo massimo 360 minuti (fino a 720), riserva 120 e margine 20.
-- Protezione vacanze con setpoint fisico 17 °C e isteresi ±1 °C.
+- Mantenimento individuale con soglia e isteresi configurabili per reparto e setpoint minimo di 16 °C per Current e 17 °C per Legacy.
 - Eco FV: compensazione incrementale 0,5 °C per macchina in funzione dello scambio rete; surplus stabile 5 minuti, incremento ogni 10 minuti, riduzione su importazione stabile 2 minuti ogni 60 secondi.
 - Protezione setpoint e modalità; ciclo 30 secondi. Mantenimento del setpoint anche se la macchina è temporaneamente spenta durante il normale orario del calendario o l'anticipo, se protezione setpoint attiva.
 - Adaptive Start abilitabile/disabilitabile indipendentemente per ciascun gruppo, con opzione generale ancora valida.
