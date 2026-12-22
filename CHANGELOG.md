@@ -2,6 +2,14 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.14 — 2026-12-22
+
+- Lo Scheduler calcola l’anticipo del prossimo turno anche durante l’orario di lavoro. La previsione usa la temperatura attuale e viene aggiornata a ogni ciclo.
+- La card mostra in Mini, Compact ed Esteso il prossimo turno, l’accensione stimata, la velocità appresa in °C/h e il motivo di un anticipo nullo o non disponibile.
+- La diagnostica distingue gli intervalli validi dai campioni raccolti. La velocità viene mostrata a partire da sei intervalli validi.
+- La stima a calendario acceso non avvia le macchine e non registra false accensioni simulate. Restano invariati i comandi e lo storico di apprendimento.
+- Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina web.
+
 ## 0.2.13 — 2026-12-22
 
 - Card riepilogativa Smart Scheduler: la durata dell'anticipo automatico ora è preceduta dall'etichetta **Anticipo:** (ad es. `Anticipo: 120 min`).
