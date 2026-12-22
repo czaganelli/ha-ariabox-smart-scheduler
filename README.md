@@ -1,6 +1,14 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.20**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.3.0**.
+
+## Avvii per reparto e ripristino del setpoint — 0.3.0
+
+Il ritardo tra avvii si applica **all’interno di ciascun reparto**. Se quattro reparti richiedono calore nello stesso momento, la prima unità di ciascuno può partire nello stesso ciclo. Con 30 secondi di intervallo e quattro macchine nello stesso reparto, i primi orari possibili sono 0, 30, 60 e 90 secondi. I tempi effettivi dipendono anche dalle conferme dei dispositivi. A ogni scadenza lo Scheduler ricontrolla le condizioni.
+
+In **Generale e fotovoltaico**, il ritardo di ripristino decorre dal primo scostamento rilevato con la protezione del setpoint attiva. Il ripristino avviene al primo controllo utile dopo il ritardo. Imposta 0 per il ripristino al primo controllo. L’avvio, il passaggio da Stby al lavoro e l’inizio dell’anticipo mantengono la regolazione immediata.
+
+Lo storico conserva lo stesso formato. Le variazioni della temperatura esterna aggiornano il peso dei cicli termici, senza richiedere ogni volta l’analisi completa dei campioni. Dopo l’aggiornamento riavvia Home Assistant e ricarica la dashboard.
 
 ## Calendari di chiusure e festività
 
@@ -334,7 +342,7 @@ Verificare il comportamento sul primo gruppo prima di applicarlo agli altri.
 **Mantenimento setpoint:** quando lo scheduler controlla le macchine
 (`enabled: true`, `monitor_only: false`, protezione setpoint attiva),
 durante l'orario lavorativo del calendario o l'anticipo, a ogni ciclo di
-30 secondi controlla il setpoint di ogni `climate` e lo ripristina
+30 secondi controlla il setpoint di ogni `climate` e, dopo il ritardo configurato, lo ripristina
 al valore programmato (inverno/estate, con eventuale offset FV).
 La correzione avviene anche se la macchina è temporaneamente spenta,
 **senza accenderla automaticamente per il solo ripristino**.
