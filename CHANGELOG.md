@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.3.0 — 2026-12-22
+
+- L’intervallo tra avvii di un reparto lascia liberi gli altri reparti e i comandi manuali durante l’attesa. Prima di ogni avvio rinviato vengono rivalutati calendari, temperature, forzature e blocchi.
+- Il ritardo di ripristino del setpoint viene rispettato dal primo scostamento rilevato. Restano immediati il setpoint di avvio, l’ingresso in anticipo e le transizioni dal mantenimento.
+- Quando cambia la temperatura esterna lo Scheduler riutilizza gli intervalli termici già estratti. La scheda evita di preparare i dettagli dei reparti chiusi e di aggiornare la pagina a dati invariati.
+- Restano validi i calendari, lo storico e le impostazioni. Riavviare Home Assistant e ricaricare la dashboard.
+
 ## 0.2.20 — 2026-12-22
 
 - La scheda mostra il prossimo turno utile senza il conteggio dei turni esclusi. Restano attivi il filtro per festività e chiusure e gli avvisi di errore dei calendari.
