@@ -4,7 +4,7 @@ from importlib import import_module
 from types import SimpleNamespace
 import sys
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 A, B = 'climate.ariabox_01', 'climate.ariabox_02'
 CAL = 'calendar.work'
@@ -176,3 +176,64 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.phase[A]['fase'],'errore')
         self.assertNotIn((A,'heat'),self.calls)
         self.assertIn((B,'heat'),self.calls)
+
+    async def test_archive_read_only_and_individual_starts(self):
+        self.shift=self.now+timedelta(hours=8)
+        self.options['advance_margin']=20
+        self.climate(A,18)
+        self.climate(B,18)
+        archive={'Officina':self.history(12),'Montaggio':self.history(3)}
+        for name,value in [('group',archive),('unit',{A:self.history(6)[:9]}),
+                           ('sim',{}),('manual',{})]:
+            store=MagicMock()
+            store.async_load=AsyncMock(return_value=value)
+            setattr(self.engine,name+'_store',store)
+        await self.engine.load()
+        plans=await self.tick()
+        self.engine.group_store.async_load.assert_awaited_once()
+        self.engine.group_store.async_delay_save.assert_not_called()
+        self.engine.group_store.async_save.assert_not_called()
+        self.assertEqual(archive['Officina'],self.history(12))
+        self.assertEqual([plans[e]['anticipo_minuti'] for e in (A,B)],[68,80])
+        self.assertEqual([plans[e]['fonte_riscaldamento'] for e in (A,B)],['Misto','Reparto'])
+        self.assertEqual([plans[e]['percentuale_individuale_riscaldamento'] for e in (A,B)],[25,0])
+        self.assertEqual(plans[B]['campioni'],1)
+        self.assertIsNone(plans[A]['percentuale_individuale_dispersione'])
+        self.assertFalse(self.calls)
+        self.now=self.shift-timedelta(minutes=80)
+        await self.tick()
+        self.assertEqual(self.calls,[(B,'heat')])
+
+    async def test_no_borrowing_from_expired_or_other_group(self):
+        self.shift=self.now+timedelta(hours=8)
+        self.options.update(advance_margin=20,learning_days=1)
+        self.climate(A,18)
+        self.climate(B,19)
+        self.engine.unit_history={}
+        self.engine.group_history={'Montaggio':self.history(3),'Officina':self.history(6)+[None,[]]}
+        plans=await self.tick()
+        self.assertEqual(plans[A]['fonte_riscaldamento'],'Riserva')
+        self.assertEqual(plans[A]['anticipo_minuti'],140)
+        self.assertEqual(plans[B]['anticipo_minuti'],0)
+        self.assertIsNone(plans[A]['percentuale_individuale_riscaldamento'])
+        self.options['learning_days']=10
+        del self.engine.group_history['Officina']
+        self.assertEqual((await self.tick())[A]['fonte_riscaldamento'],'Riserva')
+
+    async def test_group_loss_predicts_cooling_for_warm_unit(self):
+        self.shift=self.now+timedelta(hours=8)
+        self.states.async_set('sensor.pdc_temperatura_esterna','5',{})
+        self.climate(A,19)
+        rows=[]
+        for days in (3,2,1):
+            t=(self.now-timedelta(days=days)).timestamp()
+            rows.extend([t+i*300,19-i/24,'off',5] for i in range(13))
+        self.engine.group_history={'Officina':rows}
+        plans=await self.tick()
+        self.assertEqual(plans[A]['fonte_riscaldamento'],'Individuale')
+        self.assertEqual(plans[A]['fonte_dispersione'],'Reparto')
+        self.assertEqual(plans[A]['calo_stimato_un_ora'],.5)
+        self.assertTrue(plans[A]['dispersione_applicata'])
+        self.assertLess(plans[A]['temperatura_avvio_stimata'],19)
+        self.assertGreater(plans[A]['anticipo_minuti'],0)
+        self.assertFalse(self.calls)

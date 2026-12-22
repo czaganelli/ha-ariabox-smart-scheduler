@@ -1,6 +1,26 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione pubblicata: **0.2.16**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.2.17**.
+
+## Anticipo invernale con apprendimento progressivo — 0.2.17
+
+Aggiornare lo Scheduler, riavviare Home Assistant e ricaricare la pagina. La scheda è inclusa. Lo storico individuale della 0.2.16 continua a crescere. L’archivio delle medie precedenti viene letto senza modificarlo, usando il nome esatto del reparto e la finestra di apprendimento configurata (10 giorni di default).
+
+Per ogni Ariabox lo Scheduler calcola separatamente la velocità di riscaldamento e la dispersione. Quando il reparto dispone di almeno tre cicli validi per la grandezza considerata, i pesi cambiano così.
+
+| Cicli validi della macchina | Reparto | Macchina |
+| --- | --- | --- |
+| 0 | 100% | 0% |
+| 1 | 75% | 25% |
+| 2 | 50% | 50% |
+| 3 | 25% | 75% |
+| 4 o più | 0% | 100% |
+
+Per esempio, una macchina con una salita valida e due pause valide pesa il 25% nel calcolo della velocità e il 50% in quello della dispersione. Le percentuali indicano il peso dei dati individuali. Il sensore ambiente e l’orario di ciascuna Ariabox restano indipendenti.
+
+Se il reparto ha meno di tre cicli validi, per quella grandezza valgono le regole della 0.2.16. Bastano tre cicli individuali per usare soltanto la macchina. Prima di allora, senza velocità affidabile, il sistema usa la riserva più il margine quando occorre scaldare (120 + 20 = 140 minuti con i parametri predefiniti, entro il limite configurato). Senza una proiezione della dispersione usa la temperatura attuale.
+
+Espandere il reparto per vedere la fonte e il peso individuale di ciascuna stima, i cicli validi, la velocità in °C/h e la temperatura usata per la partenza. Il calo in un’ora è una stima a macchina spenta con le temperature interna ed esterna attuali. La previsione di partenza tiene conto della durata della pausa e della protezione Stby.
 
 ## Partenze indipendenti e motivo di accensione — 0.2.16
 
@@ -8,7 +28,7 @@ Riavviare Home Assistant dopo l’aggiornamento e ricaricare la pagina. Per vede
 
 Ogni Ariabox calcola il proprio anticipo di riscaldamento o raffrescamento. Per esempio, per un turno alle 07:00 una macchina che richiede 90 minuti può partire alle 05:30 e una che richiede 30 minuti alle 06:30. Durante il turno rimane la gestione ordinaria di reparto. Calendario, setpoint di lavoro, soglia Stby, riserva, margine e limite massimo restano condivisi. Restano validi i tempi minimi di spegnimento e il distanziamento degli avvii.
 
-Lo storico individuale è salvato separatamente per ogni `entity_id` climate. Le medie della versione 0.2.15 restano archiviate. Per ogni unità che ha bisogno di calore o raffrescamento si usa la riserva configurata finché mancano dati sufficienti. In questa fase più macchine possono avere lo stesso orario. In inverno servono almeno tre salite per stimare la velocità e tre pause valide per la dispersione. Ogni macchina apprende dal proprio sensore anche quando le altre sono già accese.
+Lo storico individuale è salvato separatamente per ogni `entity_id` climate. Le medie della versione 0.2.15 restano archiviate. Per ogni unità che ha bisogno di calore o raffrescamento si usa la riserva configurata finché mancano dati sufficienti. In questa fase più macchine possono avere lo stesso orario. Nella 0.2.16 servivano almeno tre salite individuali per stimare la velocità e tre pause individuali per la dispersione. Ogni macchina apprende dal proprio sensore anche quando le altre sono già accese.
 
 Nella scheda ogni riga riporta il motivo di funzionamento, l’orario e i minuti di anticipo della macchina. Il dettaglio mostra temperatura, campioni, velocità e motivo del calcolo. In Solo monitoraggio le simulazioni registrano anche l’unità. Le forzature manuali sono escluse e una lettura mancante non impedisce il calcolo delle altre.
 

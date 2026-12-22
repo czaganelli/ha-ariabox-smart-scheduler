@@ -12,7 +12,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 from pathlib import Path
 
-from .winter import learn as learn_winter, plan as plan_winter
+from .winter import blend, learn as learn_winter, plan as plan_winter
 
 DOMAIN='ariabox_scheduler'
 CARD_PATH='/ariabox_scheduler_card.js'
@@ -89,7 +89,9 @@ class Engine:
     def __init__(self,hass,entry):
         self.h=hass;self.entry=entry;self.lock=asyncio.Lock();self.stopped=False
         self.last_start={};self.mismatch={};self.offset={};self.last_eco=0;self.high_since=None;self.low_since=None;self.last_level=None
-        # Group averages in .learning cannot be attributed to individual machines.
+        # Read-only reference from versions before per-unit recording.
+        self.group_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
+        self.group_history={}
         self.unit_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning_units")
         self.unit_history={}
         self.standby_targets=set()
@@ -103,6 +105,13 @@ class Engine:
         self.winter_models={}
     async def load(self):
         self.unit_history=await self.unit_store.async_load() or {}
+        try:
+            archive=await self.group_store.async_load()
+        except Exception as exc:
+            _LOG.warning("Storico di reparto non disponibile (%s)",type(exc).__name__)
+            archive=None
+        self.group_history=({k:v for k,v in archive.items() if isinstance(v,list)}
+                            if isinstance(archive,dict) else {})
         self.sim_history=await self.sim_store.async_load() or {}
         saved=await self.manual_store.async_load() or {}
         self.manual={key:value for key,value in saved.items()
@@ -223,14 +232,16 @@ class Engine:
         if changed:
             self.unit_store.async_delay_save(lambda:self.unit_history,10)
 
-    def winter_model(self,key,now,target,outdoor,days):
+    def winter_model(self,key,now,target,outdoor,days,*,group=False):
         """Recompute on new measurements or a change in conditions, not every tick."""
-        samples=self.unit_history.get(key,[])
-        signature=(len(samples),samples[-1][0] if samples else None,target,
+        samples=(self.group_history if group else self.unit_history).get(key,[])
+        key=(group,key)
+        signature=(len(samples),samples[-1] if samples else None,target,
                    round(outdoor,1) if outdoor is not None else None,days,int(now.timestamp()//300))
         previous=self.winter_models.get(key)
         if previous is None or previous[0]!=signature:
-            self.winter_models[key]=(signature,learn_winter(samples,now.timestamp(),target,outdoor,days))
+            self.winter_models[key]=(signature,learn_winter(
+                samples,now.timestamp(),target,outdoor,days,provisional=not group))
         return self.winter_models[key][1]
 
     def idle_minutes(self,calendar,now,next_start,active):
@@ -290,7 +301,21 @@ class Engine:
         winter=mode=='heat'
         attrs={'temperatura':temp,'campioni':len(self.unit_history.get(entity,[]))}
         if winter:
-            model=self.winter_model(entity,now,base,outdoor,options.get('learning_days',10))
+            days=options.get('learning_days',10)
+            reference=self.winter_model(group_key,now,base,outdoor,days,group=True)
+            unit=self.winter_model(entity,now,base,outdoor,days)
+            model=blend(unit,reference)
+            sources={0:'Reparto',100:'Individuale'}
+            hp,lp=model.heat_unit_pct,model.loss_unit_pct
+            drop=None
+            if model.loss_per_hour is not None and temp is not None and outdoor is not None:
+                drop=max(0,temp-outdoor)*(1-math.exp(-model.loss_per_hour))
+            attrs.update(fonte_riscaldamento=sources.get(hp,'Misto') if hp is not None else 'Riserva',
+                         fonte_dispersione=sources.get(lp,'Misto') if lp is not None else 'Non disponibile',
+                         percentuale_individuale_riscaldamento=hp,
+                         percentuale_individuale_dispersione=lp,
+                         riscaldamenti_reparto=reference.warmups,raffreddamenti_reparto=reference.cooldowns,
+                         calo_stimato_un_ora=round(drop,3) if drop is not None else None)
             rate=model.heat_per_hour/60 if model.heat_per_hour is not None else None
             intervals=model.intervals
             attrs.update(riscaldamenti_validi=model.warmups,raffreddamenti_validi=model.cooldowns,

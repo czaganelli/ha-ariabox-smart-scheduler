@@ -1,4 +1,4 @@
-"""Winter estimates from the existing per-group [time, °C, mode, outdoor] log."""
+"""Winter estimates from the individual and archived group [time, °C, mode, outdoor] log."""
 
 from dataclasses import dataclass
 from math import exp, isfinite, log
@@ -14,6 +14,29 @@ class WinterModel:
     warmups: int
     cooldowns: int
     intervals: int
+    heat_unit_pct: int | None = None
+    loss_unit_pct: int | None = None
+
+
+def _mix(value, count, reference):
+    """Only trust short histories with a validated department reference."""
+    if reference is None:
+        return (value, 100) if count >= MIN_RUNS and value is not None else (None, None)
+    if value is None or count == 0:
+        return reference, 0
+    if count >= 4:
+        return value, 100
+    return (reference*(4-count) + value*count)/4, 25*count
+
+
+def blend(unit, group):
+    """Keep raw sample counts individual even while borrowing a group rate."""
+    heat, hp = _mix(unit.heat_per_hour, unit.warmups,
+                    group.heat_per_hour if group.warmups >= MIN_RUNS else None)
+    loss, lp = _mix(unit.loss_per_hour, unit.cooldowns,
+                    group.loss_per_hour if group.cooldowns >= MIN_RUNS else None)
+    return WinterModel(heat, loss, unit.warmups, unit.cooldowns, unit.intervals, hp, lp)
+
 
 
 def _runs(samples, cutoff, now):
@@ -35,9 +58,9 @@ def _runs(samples, cutoff, now):
         yield run
 
 
-def _median(observations):
+def _median(observations, minimum):
     """Limit the influence of a single rapid rise or an unusually cold night."""
-    if len(observations) < MIN_RUNS:
+    if len(observations) < minimum:
         return None
     ordered = sorted(observations)
     half = sum(w for _, w in ordered)/2
@@ -47,7 +70,7 @@ def _median(observations):
             return value
 
 
-def learn(samples, now, target, outdoor, days):
+def learn(samples, now, target, outdoor, days, *, provisional=False):
     """Measure whole recoveries and passive cooling separately, in hours."""
     heating, cooling = [], []
     intervals = 0
@@ -88,7 +111,10 @@ def learn(samples, now, target, outdoor, days):
             # Also keep stable or warming off periods as zero net loss.
             k = max(0, log((first-external)/(run[-1][1]-external))/hours)
             cooling.append((k, weight))
-    return WinterModel(_median(heating), _median(cooling), len(heating), len(cooling), intervals)
+    # Provisional rates are only for blend(), never directly for plan().
+    minimum = 1 if provisional else MIN_RUNS
+    return WinterModel(_median(heating, minimum), _median(cooling, minimum),
+                       len(heating), len(cooling), intervals)
 
 
 def plan(model, temp, target, outdoor, options, idle_minutes, floor=None):
