@@ -190,9 +190,8 @@ class Engine:
                 if start>now:starts.append(start)
             except (KeyError,TypeError,ValueError):continue
         return min(starts,default=None)
-    def advance(self,key,mode,temp,target,outdoor,o,now):
-        gap=max(0,(target-temp) if mode=='heat' else (temp-target))
-        if gap<=o.get('delta',.5):return 0
+    def learned_rate(self,key,mode,outdoor,now):
+        """Return the weighted rate in °C/min and number of usable intervals."""
         rates=[]
         samples=self.history.get(key,[])
         for a,b in zip(samples,samples[1:]):
@@ -204,8 +203,24 @@ class Engine:
             weight=1/(1+age)
             if outdoor is not None and a[3] is not None:weight/=1+abs(outdoor-a[3])/5
             rates.append((rate,weight))
-        estimate=gap/(sum(r*w for r,w in rates)/sum(w for r,w in rates)) if len(rates)>=6 else o.get('fallback_advance',120)
-        return min(o.get('max_advance',360),estimate+o.get('advance_margin',20))
+        if len(rates)<6:
+            return None,len(rates)
+        return sum(r*w for r,w in rates)/sum(w for r,w in rates),len(rates)
+
+    @staticmethod
+    def forecast(mode,temp,target,rate,options):
+        """Estimate the next shift from current conditions, without commanding it."""
+        gap=max(0,(target-temp) if mode=='heat' else (temp-target))
+        if gap<=options.get('delta',.5):
+            return 0,'Temperatura già entro la soglia di intervento'
+        estimate=gap/rate if rate is not None else options.get('fallback_advance',120)
+        limit=options.get('max_advance',360)
+        total=estimate+options.get('advance_margin',20)
+        if total<=0:
+            return 0,'Anticipo iniziale e margine impostati a zero'
+        source='Velocità appresa' if rate is not None else 'Anticipo iniziale in fase di apprendimento'
+        return min(limit,total),source+(' (limite massimo)' if total>limit else '')
+
     def state(self,e):return self.h.states.get(e) if e else None
     def val(self,e):
         s=self.state(e);return s.state if s else None
@@ -341,19 +356,32 @@ class Engine:
             advance=False
             next_start=None
             minutes=None
-            # Always calculate the next scheduled event (up to 14 days) when
-            # the group is enabled, including weekends and closure periods.
-            # Only let adaptive start command the units when no closure/block
-            # is active; a forecast never authorizes switching by itself.
-            if group_enabled and self.val(g['calendar']) in ('on', 'off'):
+            rate,intervals=self.learned_rate(key,mode,outdoor,now)
+            adaptive=group_enabled and o.get('adaptive',True) and g.get('adaptive',True)
+            if not group_enabled:
+                reason='Gruppo disabilitato'
+            elif self.val(g['calendar']) not in ('on','off'):
+                reason='Calendario di lavoro non disponibile'
+            else:
                 next_start=await self.upcoming(g['calendar'],now)
-                if next_start:
-                    if not active and avg is not None and not closed and not hard_block and o.get('adaptive',True) and g.get('adaptive',True):
-                        minutes=self.advance(key,mode,avg,base,outdoor,{**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}},now)
+                if not next_start:
+                    reason='Nessun turno disponibile nei prossimi 14 giorni'
+                elif hard_block:
+                    minutes,reason=0,'Blocco energetico attivo o sensore non disponibile'
+                elif closed:
+                    minutes,reason=0,'Chiusura o festività attiva oppure calendario non disponibile'
+                elif not adaptive:
+                    minutes,reason=0,'Anticipo automatico disabilitato'
+                elif avg is None:
+                    reason='Temperatura ambiente non disponibile'
+                else:
+                    options={**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}}
+                    minutes,reason=self.forecast(mode,avg,base,rate,options)
+                    # During work this is only a forecast for the following shift.
+                    # Never latch preheat or record a simulated start from that estimate.
+                    if not active:
                         advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
                         if advance:self.preheat[key]=next_start.isoformat()
-                    else:
-                        minutes=0
             # Preheat takes precedence over night-time maintenance. A closure
             # continues to take precedence even during calendar working hours.
             if advance and not closed:
@@ -365,7 +393,25 @@ class Engine:
             if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-            self.h.states.async_set(f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica', 'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa', {'friendly_name':f'Ariabox {key} diagnostica','gruppo':key,'temperatura_media':avg,'temperatura_obiettivo':base,'prossima_accensione':predicted.isoformat() if predicted else None,'prossimo_turno':next_start.isoformat() if next_start else None,'anticipo_minuti':round(minutes,1) if minutes is not None else None,'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),'disponibile':ready,'calendario':g['calendar'],'unita':units,'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(group_enabled and o.get('adaptive',True) and g.get('adaptive',True)),'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)})
+            forecast_attrs={
+                'anticipo_minuti':round(minutes,1) if minutes is not None else None,
+                'motivo_anticipo':reason,
+                'velocita_appresa_ora':round(rate*60,3) if rate is not None else None,
+                'intervalli_validi':intervals,
+            }
+            self.h.states.async_set(
+                f'sensor.ariabox_scheduler_{slugify(key)}_diagnostica',
+                'disabilitato' if not group_enabled else 'lavoro' if active else 'anticipo' if advance else 'attesa',
+                {**forecast_attrs,'friendly_name':f'Ariabox {key} diagnostica','gruppo':key,
+                 'temperatura_media':avg,'temperatura_obiettivo':base,
+                 'prossima_accensione':predicted.isoformat() if predicted else None,
+                 'prossimo_turno':next_start.isoformat() if next_start else None,
+                 'campioni':len(self.history.get(key,[])),'offset_fv':self.offset.get(key,0),
+                 'disponibile':ready,'calendario':g['calendar'],'unita':units,
+                 'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,
+                 'solo_monitoraggio':group_monitor,'anticipo_automatico':bool(adaptive),
+                 'mantenimento_setpoint':bool(not group_monitor and o.get('enabled',False) and o.get('lock',True) and (active or advance) and not closed and not hard_block)}
+            )
             if not group_enabled:
                 # Disabling a group removes all automation authority over its
                 # climates. Preserve their current state, including manually
@@ -375,8 +421,7 @@ class Engine:
             if group_monitor:
                 from homeassistant.util import slugify
                 entity_id=f'sensor.ariabox_scheduler_{slugify(key)}_prossima_accensione'
-                predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
-                self.h.states.async_set(entity_id,predicted.isoformat() if predicted else 'unknown',{'friendly_name':f'Ariabox {key} prossima accensione','device_class':'timestamp','anticipo_minuti':round(minutes,1) if minutes is not None else None,'temperatura_media':avg,'temperatura_esterna':outdoor,'temperatura_obiettivo':base,'inizio_lavoro':next_start.isoformat() if next_start else None,'campioni':len(self.history.get(key,[])),'modalita':'simulazione','chiusura':closed})
+                self.h.states.async_set(entity_id,predicted.isoformat() if predicted else 'unknown',{**forecast_attrs,'friendly_name':f'Ariabox {key} prossima accensione','device_class':'timestamp','temperatura_media':avg,'temperatura_esterna':outdoor,'temperatura_obiettivo':base,'inizio_lavoro':next_start.isoformat() if next_start else None,'campioni':len(self.history.get(key,[])),'modalita':'simulazione','chiusura':closed})
                 records=self.sim_history.setdefault(key,[])
                 if advance and next_start and minutes is not None and ready and len(valid)==len(units) and not any(r['inizio_lavoro']==next_start.isoformat() for r in records):
                     records.append({'accensione_simulata':now.isoformat(),'inizio_lavoro':next_start.isoformat(),'anticipo_minuti':round((next_start-now).total_seconds()/60,1),'temperatura_media':avg,'temperatura_esterna':outdoor,'temperatura_obiettivo':base})
