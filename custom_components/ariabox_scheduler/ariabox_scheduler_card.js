@@ -85,6 +85,13 @@ class AriaboxSchedulerCard extends HTMLElement {
     const rateLabel=a.stagione==='cool'?'Raffrescamento appreso':'Riscaldamento appreso';
     const forecast=allManual||a.chiusura||a.blocco?null:d.prossima_accensione;
     const nextShift=allManual?null:d.prossimo_turno;
+    const winter=a.stagione==='heat'&&numeric(d.riscaldamenti_validi);
+    const startTemp=numeric(d.temperatura_avvio_stimata)?num(d.temperatura_avvio_stimata)+' °C':'—';
+    const heatDetails=winter?
+       show('Riscaldamenti validi',d.riscaldamenti_validi)+
+       show('Raffreddamenti validi',d.raffreddamenti_validi)+
+       show('Temperatura stimata alla partenza',startTemp)+
+       show('Dispersione termica',d.dispersione_applicata?'Inclusa nella stima':'Non applicata'):'';
     const extendedMetrics='<div class="grid">'+
        show('Stato del gruppo',ds)+
        show('Calendario lavoro',g.calendar||'Non configurato')+
@@ -103,6 +110,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('Anticipo automatico',d.anticipo_automatico===false?'Disabilitato':'Abilitato')+
        show('Mantenimento setpoint',d.mantenimento_setpoint?'Attivo':'Non attivo')+
        show('Calcolo anticipo',why||'—')+
+       heatDetails+
        show('Intervalli validi',d.intervalli_validi??'—')+
        show('Disponibilità gruppo',d.disponibile===true?'OK':d.disponibile===false?'Controllare UTA':'—')+
        '</div>';
@@ -128,7 +136,8 @@ class AriaboxSchedulerCard extends HTMLElement {
        '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
        '<small>Anticipo stimato: '+duration+'</small></div>'+
        '<small>Prossimo turno: '+date(nextShift)+'</small>'+
-       '<small>Accensione prevista: '+date(forecast)+'</small>'+
+       '<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
+       (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
        '<small>'+rateLabel+': '+rate+'</small>'+
        (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':'')+
        (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
@@ -137,7 +146,14 @@ class AriaboxSchedulerCard extends HTMLElement {
      let notes=reasons.map(x=>flag(x,true)).join('');
      if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
      if(!d.prossimo_turno)notes+=flag('Nessun turno futuro disponibile nei prossimi 14 giorni; controllare gli eventi del calendario.');
-     if(numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
+     if(winter&&d.anticipo_automatico!==false){
+      if(!numeric(d.velocita_appresa_ora))notes+=flag('Riscaldamento in apprendimento. Servono tre salite valide fino al setpoint. Nel frattempo vale l’anticipo di riserva.',false);
+      if(!numeric(a.temperatura_esterna))notes+=flag('Temperatura esterna assente. La stima usa la temperatura interna attuale.',false);
+      else if(Number(d.raffreddamenti_validi)<3)notes+=flag('Dispersione in apprendimento. Servono tre periodi di almeno un’ora a macchine spente con dati esterni.',false);
+      else if(d.dispersione_applicata)notes+=flag('La stima usa la temperatura esterna attuale e si aggiorna durante la pausa.',false);
+      else if(ds==='lavoro'&&d.prossimo_turno&&!numeric(d.pausa_prevista_minuti))notes+=flag('Fine del turno in corso non disponibile. La stima usa la temperatura interna attuale.',false);
+     }
+     if(!winter&&numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
      if(a.chiusura)notes+=flag('Chiusura attiva: il mantenimento invernale può intervenire alla soglia configurata.',false);
      body+=groupSummary+'<div class="details">'+
        '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+

@@ -2,6 +2,14 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.2.15 — 2026-12-22
+
+- Anticipo invernale per reparto basato sui tempi di salita fino al setpoint, incluse le fasi stabili e i cali temporanei.
+- Stima del raffreddamento durante la pausa in base ai periodi a impianto spento e alla temperatura esterna attuale. Restano disponibili la riserva, il margine e il limite massimo configurati.
+- La scheda mostra la temperatura prevista alla partenza, il numero di periodi validi e l’inizio dell’anticipo in corso. Riutilizzo dello storico esistente e calcolo estivo invariato.
+- L’apprendimento richiede almeno tre salite per la velocità di riscaldamento e tre pause valide per la dispersione. Prima del preavvio lo Scheduler controlla la temperatura reale.
+- Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina web. Non serve azzerare lo storico.
+
 ## 0.2.14 — 2026-12-22
 
 - Lo Scheduler calcola l’anticipo del prossimo turno anche durante l’orario di lavoro. La previsione usa la temperatura attuale e viene aggiornata a ogni ciclo.

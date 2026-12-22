@@ -12,6 +12,8 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 from pathlib import Path
 
+from .winter import learn as learn_winter, plan as plan_winter
+
 DOMAIN='ariabox_scheduler'
 CARD_PATH='/ariabox_scheduler_card.js'
 CARD_URL_KEY=f'{DOMAIN}_card_url'
@@ -94,6 +96,8 @@ class Engine:
         self.sim_history={}
         self.history={};self.last_sample={};self.group_on={};self.group_off={}
         self.events={};self.event_checked={};self.preheat={}
+        self.winter_starts={}
+        self.winter_models={}
     async def load(self):
         self.history=await self.store.async_load() or {}
         self.sim_history=await self.sim_store.async_load() or {}
@@ -190,6 +194,36 @@ class Engine:
                 if start>now:starts.append(start)
             except (KeyError,TypeError,ValueError):continue
         return min(starts,default=None)
+    def winter_model(self,key,now,target,outdoor,days):
+        """Recompute on new measurements or a change in conditions, not every tick."""
+        samples=self.history.get(key,[])
+        signature=(len(samples),samples[-1][0] if samples else None,target,
+                   round(outdoor,1) if outdoor is not None else None,days,int(now.timestamp()//300))
+        previous=self.winter_models.get(key)
+        if previous is None or previous[0]!=signature:
+            self.winter_models[key]=(signature,learn_winter(samples,now.timestamp(),target,outdoor,days))
+        return self.winter_models[key][1]
+
+    def idle_minutes(self,calendar,now,next_start,active):
+        """Cooling starts after the current shift, never during working hours."""
+        stamp=now.timestamp()
+        if active:
+            ends=[]
+            for event in self.events.get(calendar,[]):
+                try:
+                    start=dt_util.parse_datetime(event['start'])
+                    end=dt_util.parse_datetime(event['end'])
+                    if start is None or end is None:continue
+                    if start.tzinfo is None:start=start.replace(tzinfo=now.tzinfo)
+                    if end.tzinfo is None:end=end.replace(tzinfo=now.tzinfo)
+                    if start.timestamp()<=stamp<end.timestamp():ends.append(end.timestamp())
+                except (KeyError,TypeError,ValueError):
+                    continue
+            if not ends:
+                return None
+            stamp=max(ends)
+        return max(0,(next_start.timestamp()-stamp)/60)
+
     def learned_rate(self,key,mode,outdoor,now):
         """Return the weighted rate in °C/min and number of usable intervals."""
         rates=[]
@@ -343,7 +377,10 @@ class Engine:
             if avg is not None and len(valid)==len(units) and t-self.last_sample.get(key,-1e9)>=300:
                 self.last_sample[key]=t
                 samples=self.history.setdefault(key,[])
-                samples.append([now.timestamp(),avg,mode if all_mode else 'off' if not running else 'mixed',outdoor])
+                sample_mode=mode if all_mode else 'off' if not running else 'mixed'
+                if winter and (not ready or len(units)!=len(g['units'])):
+                    sample_mode='mixed'
+                samples.append([now.timestamp(),avg,sample_mode,outdoor])
                 cutoff=now.timestamp()-86400*o.get('learning_days',10)
                 self.history[key]=[x for x in samples if x[0]>=cutoff]
                 self.store.async_delay_save(lambda:self.history,10)
@@ -356,7 +393,16 @@ class Engine:
             advance=False
             next_start=None
             minutes=None
-            rate,intervals=self.learned_rate(key,mode,outdoor,now)
+            winter_attrs={}
+            if winter:
+                model=self.winter_model(key,now,base,outdoor,o.get('learning_days',10))
+                rate=model.heat_per_hour/60 if model.heat_per_hour is not None else None
+                intervals=model.intervals
+                winter_attrs={'riscaldamenti_validi':model.warmups,
+                              'raffreddamenti_validi':model.cooldowns,
+                              'dispersione_appresa_ora':model.loss_per_hour}
+            else:
+                rate,intervals=self.learned_rate(key,mode,outdoor,now)
             adaptive=group_enabled and o.get('adaptive',True) and g.get('adaptive',True)
             if not group_enabled:
                 reason='Gruppo disabilitato'
@@ -376,11 +422,44 @@ class Engine:
                     reason='Temperatura ambiente non disponibile'
                 else:
                     options={**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}}
-                    minutes,reason=self.forecast(mode,avg,base,rate,options)
+                    if winter:
+                        idle=self.idle_minutes(g['calendar'],now,next_start,active)
+                        floor=None
+                        if g.get('vacation_protection',False):
+                            floor=g.get('vacation_temp',10)-g.get('vacation_hysteresis',1)
+                        # During work the target is maintained until closing.
+                        # If cooling cannot be estimated, keep the measured temperature.
+                        anchor=avg
+                        if active and idle and model.loss_per_hour and outdoor is not None and outdoor<base:
+                            anchor=max(avg,base)
+                        minutes,reason,start_temp,projected=plan_winter(
+                            model,anchor,base,outdoor,options,idle,floor)
+                        if active and idle is not None and minutes>idle:
+                            minutes=idle
+                            reason='Intervallo fra turni insufficiente'
+                        winter_attrs.update({
+                            'temperatura_avvio_stimata':round(start_temp,2),
+                            'dispersione_applicata':projected,
+                            'pausa_prevista_minuti':round(idle,1) if idle is not None else None,
+                        })
+                    else:
+                        minutes,reason=self.forecast(mode,avg,base,rate,options)
                     # During work this is only a forecast for the following shift.
                     # Never latch preheat or record a simulated start from that estimate.
                     if not active:
-                        advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
+                        if winter:
+                            # Never latch from projected cooling alone. Recheck the
+                            # actual gap, then retain this shift's original decision.
+                            remaining=(next_start.timestamp()-now.timestamp())/60
+                            latched=self.preheat.get(key)==next_start.isoformat()
+                            advance=latched or (base-avg>o.get('delta',.5) and remaining<=minutes)
+                            if advance:
+                                if not latched:self.winter_starts[key]=now.timestamp()
+                                minutes=(next_start.timestamp()-self.winter_starts.get(key,now.timestamp()))/60
+                                reason='Anticipo in corso'
+                                winter_attrs['temperatura_avvio_stimata']=None
+                        else:
+                            advance=self.preheat.get(key)==next_start.isoformat() or (next_start-now).total_seconds()<=60*minutes
                         if advance:self.preheat[key]=next_start.isoformat()
             # Preheat takes precedence over night-time maintenance. A closure
             # continues to take precedence even during calendar working hours.
@@ -390,10 +469,17 @@ class Engine:
                     if detail and detail['attivo']:
                         detail['attivo'] = False
                         detail['motivo'] = 'anticipo automatico'
-            if active or closed or hard_block or not group_enabled or not g.get('adaptive',True):self.preheat.pop(key,None)
+            if active or closed or hard_block or not adaptive or (winter and next_start and
+                    self.preheat.get(key)!=next_start.isoformat()):
+                self.preheat.pop(key,None)
+                self.winter_starts.pop(key,None)
             from homeassistant.util import slugify
             predicted=(next_start-timedelta(minutes=minutes)) if next_start is not None and minutes is not None else None
+            if winter and predicted is not None:
+                # Subtract elapsed minutes across daylight-saving transitions.
+                predicted=next_start.fromtimestamp(next_start.timestamp()-60*minutes,next_start.tzinfo)
             forecast_attrs={
+                **winter_attrs,
                 'anticipo_minuti':round(minutes,1) if minutes is not None else None,
                 'motivo_anticipo':reason,
                 'velocita_appresa_ora':round(rate*60,3) if rate is not None else None,
