@@ -1,4 +1,4 @@
-"""Winter estimates from the individual and archived group [time, °C, mode, outdoor] log."""
+"""Winter estimates from each unit’s [time, °C, mode, outdoor] log."""
 
 from dataclasses import dataclass
 from math import exp, isfinite, log
@@ -14,29 +14,6 @@ class WinterModel:
     warmups: int
     cooldowns: int
     intervals: int
-    heat_unit_pct: int | None = None
-    loss_unit_pct: int | None = None
-
-
-def _mix(value, count, reference):
-    """Only trust short histories with a validated department reference."""
-    if reference is None:
-        return (value, 100) if count >= MIN_RUNS and value is not None else (None, None)
-    if value is None or count == 0:
-        return reference, 0
-    if count >= 4:
-        return value, 100
-    return (reference*(4-count) + value*count)/4, 25*count
-
-
-def blend(unit, group):
-    """Keep raw sample counts individual even while borrowing a group rate."""
-    heat, hp = _mix(unit.heat_per_hour, unit.warmups,
-                    group.heat_per_hour if group.warmups >= MIN_RUNS else None)
-    loss, lp = _mix(unit.loss_per_hour, unit.cooldowns,
-                    group.loss_per_hour if group.cooldowns >= MIN_RUNS else None)
-    return WinterModel(heat, loss, unit.warmups, unit.cooldowns, unit.intervals, hp, lp)
-
 
 
 def _runs(samples, cutoff, now):
@@ -123,18 +100,16 @@ def _weighted(rows, now, outdoor, minimum):
     return _median(weighted, minimum)
 
 
-def estimate(runs, now, outdoor, *, provisional=False):
+def estimate(runs, now, outdoor):
     """Reweight existing observations when the weather changes."""
     heating, cooling, intervals = runs
-    minimum = 1 if provisional else MIN_RUNS
-    return WinterModel(_weighted(heating, now, outdoor, minimum),
-                       _weighted(cooling, now, outdoor, minimum),
+    return WinterModel(_weighted(heating, now, outdoor, MIN_RUNS),
+                       _weighted(cooling, now, outdoor, MIN_RUNS),
                        len(heating), len(cooling), intervals)
 
 
-def learn(samples, now, target, outdoor, days, *, provisional=False):
-    return estimate(observations(samples, now, target, days), now, outdoor,
-                    provisional=provisional)
+def learn(samples, now, target, outdoor, days):
+    return estimate(observations(samples, now, target, days), now, outdoor)
 
 
 def plan(model, temp, target, outdoor, options, idle_minutes, floor=None):

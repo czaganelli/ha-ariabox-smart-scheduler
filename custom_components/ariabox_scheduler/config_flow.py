@@ -15,6 +15,7 @@ def schema(fields,data):
 GENERAL=[('enabled',False,bool),('monitor_only',True,bool),('winter',20,number(10,30,.5)),('summer',26,number(10,30,.5)),('winter_month',10,number(1,12)),('winter_day',15,number(1,31)),('summer_month',4,number(1,12)),('summer_day',15,number(1,31)),('delta',.5,number(0,5,.5)),('lock',True,bool),('lock_delay',30,number(0,600)),('adaptive',True,bool),('learning_days',10,number(7,90)),('max_advance',360,number(30,720)),('fallback_advance',120,number(0,720)),('advance_margin',20,number(0,30)),('min_on',900,number(0,3600)),('min_off',600,number(0,3600)),('fv',False,bool),('export_positive',True,bool),('power_kw',False,bool),('reserve',5,number(0,500)),('surplus_step',10,number(1,500)),('max_offset',2,number(0,5,.5))]
 class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     VERSION=1
+    MINOR_VERSION=2
     async def async_step_user(self,user_input=None):
         if self._async_current_entries(): return self.async_abort(reason='single_instance_allowed')
         if user_input is not None:return self.async_create_entry(title='Ariabox Smart Scheduler',data={})

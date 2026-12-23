@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.3.2 — 2026-12-23
+
+- Ogni Ariabox calcola l’anticipo usando solo i propri campioni. Se i dati di riscaldamento sono insufficienti, lo Scheduler usa la riserva configurata quando serve.
+- In Solo monitoraggio resta la previsione corrente. Vengono rimossi il sensore `ultima_accensione_simulata`, le statistiche aggregate delle accensioni e i riferimenti ai vecchi calcoli nella card e nella documentazione.
+- **Al primo avvio dopo l’aggiornamento lo Scheduler elimina definitivamente i propri archivi delle medie di reparto e delle accensioni simulate.** Restano i campioni individuali, le forzature manuali, i calendari e lo storico del Registratore di Home Assistant.
+- La selezione estate/inverno per data resta invariata. Dopo l’aggiornamento riavviare Home Assistant e ricaricare la dashboard.
+
 ## 0.3.1 — 2026-12-23
 
 - Nel riepilogo e nei dettagli della card integrata compare **Riscaldamento normale · Sbrinamento** solo per l’Ariabox che segnala uno sbrinamento attivo. Funziona nei tre layout, per i gruppi con una o più unità.

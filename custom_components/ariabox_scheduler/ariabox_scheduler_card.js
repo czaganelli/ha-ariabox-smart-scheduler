@@ -65,14 +65,14 @@ class AriaboxSchedulerCard extends HTMLElement {
    return values.length&&values.every(v=>v!==null)?
      num(values.reduce((acc,b)=>acc+b,0),k==='power'?2:0)+(k==='power'?' kW':' kWh'):'—';
   };
-  const find=(key,suffix)=>(all??=Object.values(states)).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&s.entity_id.endsWith(suffix)&&
-   (s.attributes.gruppo===key||s.attributes.friendly_name==='Ariabox '+key+(suffix==='_diagnostica'?' diagnostica':' ultima accensione simulata')));
+  const diagnostics=key=>(all??=Object.values(states)).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&
+   s.entity_id.endsWith('_diagnostica')&&(s.attributes.gruppo===key||s.attributes.friendly_name==='Ariabox '+key+' diagnostica'));
   const cardStyles='<style>'+
     'ha-card{padding:14px;color:var(--primary-text-color)}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:700;flex-wrap:wrap}'+
     'small{display:block;color:var(--secondary-text-color);font-size:12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}'+
     '.metric{min-width:0;overflow-wrap:anywhere}.metric b{display:block;margin-top:3px;font-size:13px;font-weight:600}.group{border-top:1px solid var(--divider-color);padding:10px 0}'+
     'button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%;padding:0}.on{color:var(--success-color,#27934b)}'+
-    '.warn{color:var(--warning-color,#c78a00)}.history{font-size:12px;line-height:1.6}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
+    '.warn{color:var(--warning-color,#c78a00)}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
     '.unit .row{align-items:flex-start;flex-wrap:wrap}.unit .row b{overflow-wrap:anywhere}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
     '.info{border-left-color:var(--divider-color)}.unit-link{font:inherit;text-align:left;width:auto;text-decoration:underline;text-decoration-style:dotted}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
     '.plan{padding-top:7px}.plan .row{flex-wrap:wrap;gap:3px}.plan b{font-size:12px;overflow-wrap:anywhere}'+
@@ -92,8 +92,7 @@ class AriaboxSchedulerCard extends HTMLElement {
    body+=flag(a.blocco?'Blocco energetico attivo':a.chiusura?'Chiusura o festività attiva':'Nessuna chiusura attiva ora',!!a.blocco);
    if(a.monitoraggio_generale)body+=flag('Scheduler in Solo monitoraggio: nessun comando automatico alle macchine.',true);
    for(const [key,g] of Object.entries(groups)){
-    const dg=find(key,'_diagnostica'),d=dg?.attributes||{},ds=dg?.state||'non disponibile';
-    const history=(extended||this.open.has(key))&&find(key,'_ultima_accensione_simulata')?.attributes?.storico||[];
+    const dg=diagnostics(key),d=dg?.attributes||{},ds=dg?.state||'non disponibile';
     const us=g.units||[],open=extended||this.open.has(key),on=us.filter(running).length;
     const cal=g.calendar?states[g.calendar]:null,calState=cal?.state||'non disponibile';
     const isCalValid=['on','off'].includes(calState);
@@ -145,7 +144,6 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('UTA in Stby',stbyActive.length+' / '+us.length)+
        show('Solo monitoraggio',(a.monitoraggio_generale||g.monitor_only===true)?'Sì':'No')+
        show('Blocco energetico',a.blocco?'Attivo':'Non attivo')+
-       show('Campioni apprendimento',d.campioni??'—')+
        show('Offset FV',num(d.offset_fv)+' °C')+
        show('Anticipo automatico',d.anticipo_automatico===false?'Disabilitato':'Abilitato')+
        show('Mantenimento setpoint',d.mantenimento_setpoint?'Attivo':'Non attivo')+
@@ -154,7 +152,6 @@ class AriaboxSchedulerCard extends HTMLElement {
        (multi?show('In anticipo',us.filter(e=>plans[e]?.anticipo_in_corso).length):show('Intervalli validi',d.intervalli_validi??'—'))+
        show('Disponibilità gruppo',d.disponibile===true?'OK':d.disponibile===false?'Controllare UTA':'—')+
        '</div>';
-    const unitLabel=id=>states[id]?.attributes?.friendly_name||id;
     const phaseText=(entity,phase,override)=>{
      const mode=states[entity]?.state;
      if(!mode||['unknown','unavailable'].includes(mode))return 'Non disponibile';
@@ -166,16 +163,10 @@ class AriaboxSchedulerCard extends HTMLElement {
      return ({mantenimento:'Mantenimento',normale:normal,anticipo:type+' in anticipo',
         arresto:'Spegnimento in corso',errore:'Comando non confermato',manuale:'Manuale'})[phase]||type;
     };
-    const origin=(source,pct)=>esc(source)+(numeric(pct)?' · '+num(pct,0)+'% individuale':'');
-    const heatSource=item=>origin(item.fonte_riscaldamento,item.percentuale_individuale_riscaldamento);
     const winterInfo=item=>{
-     if(!item.fonte_riscaldamento)return '';
-     const loss=origin(item.fonte_dispersione,item.percentuale_individuale_dispersione);
+     if(!numeric(item.riscaldamenti_validi))return '';
      const drop=numeric(item.calo_stimato_un_ora)?num(item.calo_stimato_un_ora,2)+' °C':'—';
-     return '<small>Storico riscaldamento: '+heatSource(item)+'</small>'+
-      '<small>Storico dispersione: '+loss+'</small>'+
-      '<small>Reparto · Salite valide: '+num(item.riscaldamenti_reparto,0)+' · Pause valide: '+num(item.raffreddamenti_reparto,0)+'</small>'+
-      '<small>Calo stimato in un’ora a macchina spenta: '+drop+'</small>'+
+     return '<small>Calo stimato in un’ora a macchina spenta: '+drop+'</small>'+
       (numeric(item.temperatura_avvio_stimata)&&!item.dispersione_applicata?
        '<small>Partenza calcolata sulla temperatura attuale di '+num(item.temperatura_avvio_stimata)+' °C</small>':'');
     };
@@ -194,7 +185,7 @@ class AriaboxSchedulerCard extends HTMLElement {
       schedule+='<div class="plan"><div class="row"><b>'+esc(label)+'</b><b>'+esc(phase)+'</b></div>'+
         '<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+
         (prestart&&!item.anticipo_in_corso&&item.fonte_riscaldamento?' · '+
-         (Number(item.anticipo_minuti)>0?heatSource(item):esc(item.motivo_anticipo)):'')+'</small></div>';
+         (Number(item.anticipo_minuti)>0?esc(item.fonte_riscaldamento):esc(item.motivo_anticipo)):'')+'</small></div>';
      }
      if(!open)continue;
      const unitPlan=item?'<small>Anticipo: '+lead+' · '+when+'</small>'+
@@ -227,7 +218,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        (plans&&!multi&&us.length?'<b>'+esc(phaseText(us[0],maintenance[us[0]]?.fase||plans[us[0]]?.fase,overrides[us[0]]))+'</b>':'')+
        (multi?schedule:'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
        (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
-       '<small>'+rateLabel+': '+rate+(d.fonte_riscaldamento&&forecast&&Number(estimate)>0&&!d.anticipo_in_corso?' · '+heatSource(d):'')+'</small>'+
+       '<small>'+rateLabel+': '+rate+(d.fonte_riscaldamento&&forecast&&Number(estimate)>0&&!d.anticipo_in_corso?' · '+esc(d.fonte_riscaldamento):'')+'</small>'+
        (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':''))+
        (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
        (reasons.length?'<small class="warn">'+reasons.length+(reasons.length===1?' segnalazione':' segnalazioni')+' · espandi il gruppo per i dettagli</small>':'');
@@ -237,9 +228,9 @@ class AriaboxSchedulerCard extends HTMLElement {
      if(!d.prossimo_turno&&!d.errore_calendario)notes+=flag('Nessun turno utile nei prossimi 14 giorni. Controllare i calendari di lavoro, festività e chiusure.');
      if(a.stagione==='heat'&&d.anticipo_automatico!==false){
       const models=plans?Object.values(plans):[d];
-      if(models.some(p=>!numeric(p.velocita_appresa_ora)))notes+=flag('Dove manca una velocità affidabile, in caso di bisogno si usa la riserva. Servono tre salite valide del reparto o della macchina.');
+      if(models.some(p=>!numeric(p.velocita_appresa_ora)))notes+=flag('Dove manca una velocità affidabile, in caso di bisogno si usa la riserva. Servono tre salite valide per ciascuna Ariabox.');
       if(!numeric(a.temperatura_esterna))notes+=flag('Temperatura esterna assente. La stima usa la temperatura interna attuale.');
-      else if(models.some(p=>!numeric(p.dispersione_appresa_ora)))notes+=flag('Per stimare la dispersione servono tre pause valide del reparto o della macchina, di almeno un’ora con dati esterni.');
+      else if(models.some(p=>!numeric(p.dispersione_appresa_ora)))notes+=flag('Per stimare la dispersione servono tre pause valide per ciascuna Ariabox, di almeno un’ora con dati esterni.');
       else if(models.some(p=>p.dispersione_applicata))notes+=flag('La stima usa la temperatura esterna attuale e si aggiorna durante la pausa.');
       else if(ds==='lavoro'&&d.prossimo_turno&&models.some(p=>!numeric(p.pausa_prevista_minuti)))notes+=flag('Fine del turno in corso non disponibile. La stima usa la temperatura interna attuale.');
      }
@@ -249,9 +240,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+
        '<div class="subtitle">Indicazioni e controlli</div><div class="notes">'+notes+'</div>'+
        '<div class="subtitle">Dettaglio macchine ('+us.length+')</div>'+unitDetails+
-       '<div class="subtitle">Ultime simulazioni</div><div class="history">'+
-       (history.slice(-5).reverse().map(r=>(r.unita?esc(unitLabel(r.unita))+' · ':'')+esc(date(r.accensione_simulata))+' · '+num(r.anticipo_minuti,0)+' min').join(' | ')||'Nessuna')+
-       '</div></div></section>';
+       '</div></section>';
     }else{
      body+=groupSummary+'</section>';
     }

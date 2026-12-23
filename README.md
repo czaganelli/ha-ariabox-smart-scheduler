@@ -1,6 +1,14 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.3.1**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.3.2**.
+
+## Apprendimento individuale — 0.3.2
+
+Ogni Ariabox usa esclusivamente i propri campioni. L’aggiornamento conserva le misure già raccolte per ciascuna macchina e le forzature manuali. In **Solo monitoraggio** rimane disponibile la previsione corrente.
+
+**Al primo avvio** lo Scheduler elimina definitivamente i propri archivi delle medie di reparto e delle accensioni simulate. Lo storico del Registratore di Home Assistant rimane invariato. Se una dashboard personalizzata usa il sensore `ultima_accensione_simulata`, rimuovere quel riferimento. Per vedere la previsione attuale è disponibile il sensore `prossima_accensione`.
+
+Dopo l’aggiornamento riavviare Home Assistant e ricaricare la dashboard.
 
 ## Sbrinamento nella card — 0.3.1
 
@@ -21,7 +29,7 @@ Il ritardo tra avvii si applica **all’interno di ciascun reparto**. Se quattro
 
 In **Generale e fotovoltaico**, il ritardo di ripristino decorre dal primo scostamento rilevato con la protezione del setpoint attiva. Il ripristino avviene al primo controllo utile dopo il ritardo. Imposta 0 per il ripristino al primo controllo. L’avvio, il passaggio da Stby al lavoro e l’inizio dell’anticipo mantengono la regolazione immediata.
 
-Lo storico conserva lo stesso formato. Le variazioni della temperatura esterna aggiornano il peso dei cicli termici, senza richiedere ogni volta l’analisi completa dei campioni. Dopo l’aggiornamento riavvia Home Assistant e ricarica la dashboard.
+Le variazioni della temperatura esterna aggiornano il peso dei cicli termici, senza richiedere ogni volta l’analisi completa dei campioni. Dopo l’aggiornamento riavvia Home Assistant e ricarica la dashboard.
 
 ## Calendari di chiusure e festività
 
@@ -49,37 +57,15 @@ Con una soglia di **15 °C** e un’isteresi di **±1 °C**, ogni macchina segue
 
 Per esempio, con tre Ariabox spente a 13,0 °C, 15,5 °C e 18,0 °C, solo la prima entra in **Mantenimento**. Le altre due restano in **Stby · spenta**. Il setpoint inviato alla macchina durante il mantenimento rispetta il minimo operativo di 16 °C per le Current e 17 °C per le Legacy.
 
-L’anticipo ha precedenza sul mantenimento della singola macchina. Durante il turno resta attivo il normale controllo del reparto. Dopo l’aggiornamento riavvia Home Assistant. Puoi mantenere le impostazioni e lo storico esistenti.
+L’anticipo ha precedenza sul mantenimento della singola macchina. Durante il turno resta attivo il normale controllo del reparto. Dopo l’aggiornamento riavvia Home Assistant. Le impostazioni e i campioni individuali rimangono disponibili.
 
-## Anticipo invernale con apprendimento progressivo — 0.2.17
-
-Aggiornare lo Scheduler, riavviare Home Assistant e ricaricare la pagina. La scheda è inclusa. Lo storico individuale della 0.2.16 continua a crescere. L’archivio delle medie precedenti viene letto senza modificarlo, usando il nome esatto del reparto e la finestra di apprendimento configurata (10 giorni di default).
-
-Per ogni Ariabox lo Scheduler calcola separatamente la velocità di riscaldamento e la dispersione. Quando il reparto dispone di almeno tre cicli validi per la grandezza considerata, i pesi cambiano così.
-
-| Cicli validi della macchina | Reparto | Macchina |
-| --- | --- | --- |
-| 0 | 100% | 0% |
-| 1 | 75% | 25% |
-| 2 | 50% | 50% |
-| 3 | 25% | 75% |
-| 4 o più | 0% | 100% |
-
-Per esempio, una macchina con una salita valida e due pause valide pesa il 25% nel calcolo della velocità e il 50% in quello della dispersione. Le percentuali indicano il peso dei dati individuali. Il sensore ambiente e l’orario di ciascuna Ariabox restano indipendenti.
-
-Se il reparto ha meno di tre cicli validi, per quella grandezza valgono le regole della 0.2.16. Bastano tre cicli individuali per usare soltanto la macchina. Prima di allora, senza velocità affidabile, il sistema usa la riserva più il margine quando occorre scaldare (120 + 20 = 140 minuti con i parametri predefiniti, entro il limite configurato). Senza una proiezione della dispersione usa la temperatura attuale.
-
-Espandere il reparto per vedere la fonte e il peso individuale di ciascuna stima, i cicli validi, la velocità in °C/h e la temperatura usata per la partenza. Il calo in un’ora è una stima a macchina spenta con le temperature interna ed esterna attuali. La previsione di partenza tiene conto della durata della pausa e della protezione Stby.
-
-## Partenze indipendenti e motivo di accensione — 0.2.16
-
-Riavviare Home Assistant dopo l’aggiornamento e ricaricare la pagina. Per vedere il motivo di accensione anche sulla card della singola macchina, aggiornare [Ariabox Card alla 1.2.27](https://github.com/czaganelli/ha-ariabox-card/releases/tag/1.2.27).
+## Apprendimento individuale e motivi di accensione
 
 Ogni Ariabox calcola il proprio anticipo di riscaldamento o raffrescamento. Per esempio, per un turno alle 07:00 una macchina che richiede 90 minuti può partire alle 05:30 e una che richiede 30 minuti alle 06:30. Durante il turno rimane la gestione ordinaria di reparto. Calendario, setpoint di lavoro, soglia Stby, riserva, margine e limite massimo restano condivisi. Restano validi i tempi minimi di spegnimento e il distanziamento degli avvii.
 
-Lo storico individuale è salvato separatamente per ogni `entity_id` climate. Le medie della versione 0.2.15 restano archiviate. Per ogni unità che ha bisogno di calore o raffrescamento si usa la riserva configurata finché mancano dati sufficienti. In questa fase più macchine possono avere lo stesso orario. Nella 0.2.16 servivano almeno tre salite individuali per stimare la velocità e tre pause individuali per la dispersione. Ogni macchina apprende dal proprio sensore anche quando le altre sono già accese.
+I campioni sono salvati per singola entità `climate`. Lo Scheduler continua a usare le misure già raccolte anche quando la macchina cambia reparto. Quando serve riscaldare e mancano dati sufficienti, usa la riserva e il margine configurati, entro il limite massimo di anticipo.
 
-Nella scheda ogni riga riporta il motivo di funzionamento, l’orario e i minuti di anticipo della macchina. Il dettaglio mostra temperatura, campioni, velocità e motivo del calcolo. In Solo monitoraggio le simulazioni registrano anche l’unità. Le forzature manuali sono escluse e una lettura mancante non impedisce il calcolo delle altre.
+Nella scheda ogni riga riporta il motivo di funzionamento, l’orario e i minuti di anticipo della macchina. Il dettaglio mostra temperatura, campioni, velocità e motivo del calcolo. In Solo monitoraggio la scheda mostra la previsione attuale e il prossimo turno. Le forzature manuali sono escluse e una lettura mancante non impedisce il calcolo delle altre.
 
 - **Stby · spenta** indica una macchina ferma con protezione abilitata.
 - **Mantenimento** indica una macchina accesa per la soglia ridotta. La logica di mantenimento conserva la soglia e l’isteresi del reparto tra le unità ancora in attesa.
@@ -91,30 +77,22 @@ La dicitura descrive la funzione assegnata alla macchina accesa. L’attività i
 
 Per le automazioni il sensore diagnostico contiene `anticipi_unita`, indicizzato per entità climate. I campi di reparto `prima_unita`, `prossima_accensione` e `anticipo_minuti` riassumono la prima previsione utile. Il riepilogo espone `mantenimento_dettaglio[entity_id].fase` per la Ariabox Card.
 
-## Anticipo invernale — 0.2.15
+## Anticipo invernale
 
-Dopo l’aggiornamento riavviare Home Assistant e ricaricare la pagina web. La scheda è inclusa nello Scheduler. Non serve modificare lo YAML né azzerare lo storico.
-
-Per ogni reparto, lo Scheduler rilegge lo storico già raccolto e stima due grandezze distinte.
+Lo Scheduler valuta due grandezze per ogni Ariabox.
 
 - **Riscaldamento**. Misura il tempo dall’avvio osservato fino alla prima di due letture consecutive che raggiungono il setpoint di lavoro. Conta anche i minuti con temperatura stabile o in calo. Per esempio, un aumento di 1 °C in un’ora vale 1 °C/h anche se il sensore cambia valore soltanto all’ultima lettura.
-- **Dispersione**. Quando tutte le unità sono spente, stima quanto velocemente si riduce la differenza tra temperatura interna ed esterna. Per il periodo futuro assume costante la temperatura esterna attuale. Se il mantenimento è abilitato, limita il calo previsto alla soglia di intervento Stby (temperatura impostata meno isteresi), senza alzare una temperatura già inferiore.
+- **Dispersione**. Quando la macchina è spenta, stima quanto velocemente si riduce la differenza tra temperatura interna ed esterna. Per il periodo futuro assume costante la temperatura esterna attuale. Se il mantenimento è abilitato, limita il calo previsto alla soglia di intervento Stby (temperatura impostata meno isteresi), senza alzare una temperatura già inferiore.
 
 Servono almeno tre periodi validi per ciascuna stima. La mediana ponderata privilegia dati recenti e condizioni esterne simili. Una salita deve iniziare dopo uno spegnimento osservato, partire almeno 0,5 °C sotto il setpoint e durare almeno 15 minuti. Una pausa richiede almeno un’ora, letture esterne per almeno l’80% dei campioni e una differenza iniziale interno-esterno di almeno 2 °C. Le interruzioni superiori a 12 minuti separano le misure.
 
-Durante il lavoro il raffreddamento previsto comincia alla fine del turno. Il calcolo cerca l’ora in cui avviare le unità considerando la dispersione solo fino alla partenza e aggiunge il margine una sola volta. Se mancano dati sulla dispersione, la temperatura esterna o l’orario di fine lavoro, usa la temperatura interna misurata. Se manca la velocità di riscaldamento, usa l’anticipo di riserva quando serve. Rimane valido il limite massimo del gruppo.
+Durante il lavoro il raffreddamento previsto comincia alla fine del turno. Il calcolo cerca l’ora in cui avviare la macchina considerando la dispersione solo fino alla partenza e aggiunge il margine una sola volta. Se mancano dati sulla dispersione, la temperatura esterna o l’orario di fine lavoro, usa la temperatura interna misurata. Se manca la velocità di riscaldamento, usa l’anticipo di riserva quando serve. Rimane valido il limite massimo del gruppo.
 
 La scheda mostra la temperatura prevista alla partenza quando applica la dispersione. Espandere il reparto per vedere il numero di salite e pause valide. La previsione durante il lavoro è informativa. Fuori orario il preavvio richiede anche che la temperatura misurata sia scesa sotto la soglia configurata. Una volta iniziato, l’anticipo conserva la propria ora di inizio per il turno. In **Solo monitoraggio** si può confrontare la stima con i dati reali senza inviare comandi.
 
-## Previsione del prossimo turno — 0.2.14
+## Previsione del prossimo turno
 
-Nella versione 0.2.14, anche mentre il calendario è acceso la card mostra l’inizio del prossimo turno, l’accensione prevista e l’anticipo stimato. La stima usa la temperatura media **attuale** del gruppo e si aggiorna durante il giorno. Non prevede il raffreddamento notturno. Se la media è già entro la soglia configurata, l’anticipo può essere zero e aumentare dopo lo spegnimento.
-
-In tutti i layout la card spiega un anticipo nullo o una stima assente. Durante un blocco o una chiusura mostra l’orario nominale del turno e lascia vuota la previsione di accensione. Espandere il gruppo per vedere il criterio di calcolo e il numero di intervalli validi.
-
-Il sensore di diagnostica aggiunge `motivo_anticipo`, `intervalli_validi` e `velocita_appresa_ora`. Quest’ultima indica la velocità media ponderata di riscaldamento o raffrescamento in °C/h per la stagione corrente. Con meno di sei intervalli validi la card mostra un trattino e usa l’anticipo iniziale quando serve. Dal sesto intervallo usa la velocità appresa. Restano validi il margine e il limite massimo del gruppo.
-
-**Aggiornamento** — Riavviare Home Assistant e ricaricare la pagina web. Non serve modificare lo YAML o registrare una nuova risorsa.
+La card mostra il prossimo turno e l’anticipo previsto per ciascuna macchina. Espandere il gruppo per vedere le letture individuali, il numero di cicli validi e il motivo del calcolo. In estate servono almeno sei intervalli validi di raffrescamento per stimare la velocità. In inverno riscaldamento e dispersione richiedono ciascuno tre cicli validi.
 
 ## Card installata automaticamente e diagnostica — 0.2.13
 
@@ -242,13 +220,13 @@ lasciare forzature indefinite senza supervisione.
 - Configurazione grafica di gruppi, calendari e macchine; elenco gruppi e controllo assegnazioni duplicate.
 - Accensione coordinata per reparto e controllo modalità/setpoint durante l'orario.
 - Calendario chiusure e festività opzionale, blocco energetico e protezione vacanze.
-- Adaptive Start con campioni ogni 5 minuti e storico persistente; apprendimento predefinito 10 giorni, anticipo massimo 360 minuti (fino a 720), riserva 120 e margine 20.
+- Adaptive Start con misure individuali ogni 5 minuti, apprendimento predefinito di 10 giorni, anticipo massimo 360 minuti (fino a 720), riserva 120 e margine 20.
 - Mantenimento individuale con soglia e isteresi configurabili per reparto e setpoint minimo di 16 °C per Current e 17 °C per Legacy.
 - Eco FV: compensazione incrementale 0,5 °C per macchina in funzione dello scambio rete; surplus stabile 5 minuti, incremento ogni 10 minuti, riduzione su importazione stabile 2 minuti ogni 60 secondi.
 - Protezione setpoint e modalità; ciclo 30 secondi. Mantenimento del setpoint anche se la macchina è temporaneamente spenta durante il normale orario del calendario o l'anticipo, se protezione setpoint attiva.
 - Adaptive Start abilitabile/disabilitabile indipendentemente per ciascun gruppo, con opzione generale ancora valida.
 - Solo monitoraggio attivo per default, senza comandi climate.
-- Previsione prossima accensione per reparto e storico simulazioni persistente (90 eventi per reparto, ultime 30 negli attributi).
+- Previsione della prossima accensione per ogni Ariabox e riepilogo del primo avvio previsto nel reparto.
 - Card riepilogativa in sola lettura, layout mini/compact/extended, consumi tramite alias YAML o mapping esplicito.
 
 ## Calendari locali e campi condizionali (0.2.9)
