@@ -1,6 +1,19 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.3.0**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.3.1**.
+
+## Sbrinamento nella card — 0.3.1
+
+Quando una macchina in riscaldamento normale segnala lo sbrinamento in corso, la card mostra **Riscaldamento normale · Sbrinamento** nel riepilogo e nei dettagli. La dicitura scompare alla prima lettura inattiva o non disponibile. La data dell’ultimo sbrinamento non viene usata per determinare lo stato corrente.
+
+La card cerca il sensore del registro 32018 della stessa macchina. Se manca l’accesso al registro delle entità, usa il nome standard, ad esempio `sensor.ariabox_01_sbrinamento`. Le Legacy prive di questo segnale mantengono la dicitura abituale. Per un sensore personalizzato si può indicare il relativo identificativo nella configurazione della card, mantenendo le altre voci già presenti.
+
+```yaml
+type: custom:ariabox-scheduler-card
+entities:
+  climate.ariabox_01:
+    defrost: sensor.ariabox_01_sbrinamento
+```
 
 ## Avvii per reparto e ripristino del setpoint — 0.3.0
 

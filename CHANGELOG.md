@@ -2,6 +2,12 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.3.1 — 2026-12-23
+
+- Nel riepilogo e nei dettagli della card integrata compare **Riscaldamento normale · Sbrinamento** solo per l’Ariabox che segnala uno sbrinamento attivo. Funziona nei tre layout, per i gruppi con una o più unità.
+- La card usa il sensore del registro 32018. Nel README è indicato come associare un sensore personalizzato. Se manca il segnale o il ciclo è terminato resta la dicitura abituale.
+- Calendari, anticipi e comandi restano invariati. Riavviare Home Assistant e ricaricare la dashboard per caricare la nuova card.
+
 ## 0.3.0 — 2026-12-22
 
 - L’intervallo tra avvii di un reparto lascia liberi gli altri reparti e i comandi manuali durante l’attesa. Prima di ogni avvio rinviato vengono rivalutati calendari, temperature, forzature e blocchi.
