@@ -14,7 +14,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 from pathlib import Path
 
-from .winter import blend, observations, estimate, plan as plan_winter
+from .winter import observations, estimate, plan as plan_winter
 
 DOMAIN='ariabox_scheduler'
 CARD_PATH='/ariabox_scheduler_card.js'
@@ -54,6 +54,22 @@ async def async_setup(hass, config):
     return True
 
 
+async def async_migrate_entry(hass, entry):
+    """Retire only this entry's two obsolete data stores on upgrade."""
+    if entry.version != 1:
+        return False
+    if entry.minor_version < 2:
+        try:
+            for suffix in ("learning", "simulation"):
+                await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.{suffix}").async_remove()
+        except OSError as exc:
+            # Keep control available and retry cleanup on the next setup.
+            _LOG.warning("Pulizia dello Scheduler incompleta, nuovo tentativo al prossimo avvio (%s)", exc)
+        else:
+            hass.config_entries.async_update_entry(entry, minor_version=2)
+    return True
+
+
 async def async_setup_entry(hass,entry):
     engine=Engine(hass,entry)
     await engine.load()
@@ -80,7 +96,6 @@ async def async_unload_entry(hass,entry):
     engine.cancel_wakeup()
     async with engine.lock:
         await engine.unit_store.async_save(engine.unit_history)
-        await engine.sim_store.async_save(engine.sim_history)
         await engine.manual_store.async_save(engine.manual)
     if not hass.data.get(DOMAIN):
         hass.services.async_remove(DOMAIN,'manual_start')
@@ -94,30 +109,17 @@ class Engine:
         self.last_start={};self.mismatch={};self.offset={}
         self.wakeup=None
         self.restore_since={}
-        # Read-only reference from versions before per-unit recording.
-        self.group_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning")
-        self.group_history={}
         self.unit_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.learning_units")
         self.unit_history={}
         self.standby_targets=set()
         self.last_unit_sample={}
-        self.sim_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.simulation")
         self.manual_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.manual")
         self.manual={}
-        self.sim_history={}
         self.unit_on={};self.unit_off={}
         self.events={};self.event_checked={};self.preheat={}
         self.winter_models={}
     async def load(self):
         self.unit_history=await self.unit_store.async_load() or {}
-        try:
-            archive=await self.group_store.async_load()
-        except Exception as exc:
-            _LOG.warning("Storico di reparto non disponibile (%s)",type(exc).__name__)
-            archive=None
-        self.group_history=({k:v for k,v in archive.items() if isinstance(v,list)}
-                            if isinstance(archive,dict) else {})
-        self.sim_history=await self.sim_store.async_load() or {}
         saved=await self.manual_store.async_load() or {}
         self.manual={key:value for key,value in saved.items()
                      if isinstance(value,dict) and (value.get('expires_at') is None or
@@ -304,10 +306,9 @@ class Engine:
         if changed:
             self.unit_store.async_delay_save(lambda:self.unit_history,10)
 
-    def winter_model(self,key,now,target,outdoor,days,*,group=False):
+    def winter_model(self,key,now,target,outdoor,days):
         """Recompute on new measurements or a change in conditions, not every tick."""
-        samples=(self.group_history if group else self.unit_history).get(key,[])
-        key=(group,key)
+        samples=self.unit_history.get(key,[])
         stamp=now.timestamp()
         signature=(len(samples),samples[-1] if samples else None,target,days,int(stamp//300))
         weather=round(outdoor,1) if outdoor is not None else None
@@ -318,7 +319,7 @@ class Engine:
             return previous[3]
         else:
             runs=previous[1]
-        model=estimate(runs,stamp,outdoor,provisional=not group)
+        model=estimate(runs,stamp,outdoor)
         self.winter_models[key]=(signature,runs,weather,model)
         return model
 
@@ -380,21 +381,16 @@ class Engine:
         attrs={'temperatura':temp,'campioni':len(self.unit_history.get(entity,[]))}
         if winter:
             days=options.get('learning_days',10)
-            reference=self.winter_model(group_key,now,base,outdoor,days,group=True)
-            unit=self.winter_model(entity,now,base,outdoor,days)
-            model=blend(unit,reference)
-            sources={0:'Reparto',100:'Individuale'}
-            hp,lp=model.heat_unit_pct,model.loss_unit_pct
+            model=self.winter_model(entity,now,base,outdoor,days)
+            has_heat=model.heat_per_hour is not None
+            has_loss=model.loss_per_hour is not None
             drop=None
-            if model.loss_per_hour is not None and temp is not None and outdoor is not None:
+            if has_loss and temp is not None and outdoor is not None:
                 drop=max(0,temp-outdoor)*(1-math.exp(-model.loss_per_hour))
-            attrs.update(fonte_riscaldamento=sources.get(hp,'Misto') if hp is not None else 'Riserva',
-                         fonte_dispersione=sources.get(lp,'Misto') if lp is not None else 'Non disponibile',
-                         percentuale_individuale_riscaldamento=hp,
-                         percentuale_individuale_dispersione=lp,
-                         riscaldamenti_reparto=reference.warmups,raffreddamenti_reparto=reference.cooldowns,
+            attrs.update(fonte_riscaldamento='Individuale' if has_heat else 'Riserva',
+                         fonte_dispersione='Individuale' if has_loss else 'Non disponibile',
                          calo_stimato_un_ora=round(drop,3) if drop is not None else None)
-            rate=model.heat_per_hour/60 if model.heat_per_hour is not None else None
+            rate=model.heat_per_hour/60 if has_heat else None
             intervals=model.intervals
             attrs.update(riscaldamenti_validi=model.warmups,raffreddamenti_validi=model.cooldowns,
                          dispersione_appresa_ora=model.loss_per_hour,pausa_prevista_minuti=round(idle,1) if idle is not None else None)
@@ -459,30 +455,13 @@ class Engine:
                      intervalli_validi=intervals)
         return attrs
 
-    def publish_simulation(self, key, slug, plans, diagnostic, now, outdoor, closed):
-        """Preserve existing simulation entities and distinguish simultaneous unit starts."""
-        prefix=f'sensor.ariabox_scheduler_{slug}_'
-        self.h.states.async_set(prefix+'prossima_accensione',
+    def publish_forecast(self, key, slug, diagnostic, outdoor, closed):
+        """Show the current prediction in monitor-only mode."""
+        self.h.states.async_set(f'sensor.ariabox_scheduler_{slug}_prossima_accensione',
             diagnostic['prossima_accensione'] or 'unknown',
             {**diagnostic,'friendly_name':f'Ariabox {key} prossima accensione',
              'device_class':'timestamp','inizio_lavoro':diagnostic['prossimo_turno'],
              'temperatura_esterna':outdoor,'modalita':'simulazione','chiusura':closed})
-        records=self.sim_history.setdefault(key,[])
-        shift=diagnostic['prossimo_turno']
-        for entity,item in plans.items():
-            if not item['anticipo_in_corso'] or any(
-                    r.get('inizio_lavoro')==shift and r.get('unita')==entity for r in records):
-                continue
-            records.append({'unita':entity,'accensione_simulata':now.isoformat(),
-                            'inizio_lavoro':shift,'anticipo_minuti':item['anticipo_minuti'],
-                            'temperatura_media':item['temperatura'],'temperatura_esterna':outdoor,
-                            'temperatura_obiettivo':diagnostic['temperatura_obiettivo']})
-            del records[:-90]
-            self.sim_store.async_delay_save(lambda:self.sim_history,5)
-        last=records[-1] if records else {}
-        self.h.states.async_set(prefix+'ultima_accensione_simulata',
-            last.get('accensione_simulata','unknown'),
-            {'friendly_name':f'Ariabox {key} ultima accensione simulata',**last,'storico':records[-30:]})
 
     def state(self,e):return self.h.states.get(e) if e else None
     def val(self,e):
@@ -697,7 +676,6 @@ class Engine:
                 'prossima_accensione':main.get('prossima_accensione'),
                 'anticipo_minuti':main.get('anticipo_minuti'),
                 'motivo_anticipo':main.get('motivo_anticipo') or skip or 'Nessuna unità disponibile',
-                'campioni':sum(p['campioni'] for p in plans.values()),
                 'offset_fv':self.offset.get(key,0),'disponibile':bool(units) and len(valid)==len(units),
                 'calendario':g['calendar'],'unita':units,
                 'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,
@@ -714,7 +692,7 @@ class Engine:
                 self.offset.pop(key,None)
                 continue
             if monitor:
-                self.publish_simulation(key,slug,plans,diagnostic,now,outdoor,closed)
+                self.publish_forecast(key,slug,diagnostic,outdoor,closed)
                 continue
 
             # The normal shift retains the group's operating threshold. Before

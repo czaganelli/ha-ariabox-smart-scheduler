@@ -92,3 +92,19 @@ test('Explicit mapping and fallback for limited accounts',async()=>{
   hass.entities={[b]:{device_id:'b'},[second]:{device_id:'other'}};
   assert.equal(render().split(label).length-1,1);
 });
+
+test('individual winter history without department counts or weights',()=>{
+  const {plans,render,states}=setup('extended');
+  const stale='sensor.ariabox_scheduler_officina_ultima_accensione_simulata';
+  states[stale]=state(stale,'2026-12-22T06:00:00Z',{gruppo:'Officina',
+    storico:[{unita:a,anticipo_minuti:999,accensione_simulata:'2026-12-22T06:00:00Z'}]});
+  Object.assign(plans[a],{anticipo_minuti:60,fonte_riscaldamento:'Individuale',
+    fonte_dispersione:'Non disponibile',
+    riscaldamenti_validi:4,raffreddamenti_validi:1});
+  Object.assign(plans[b],{anticipo_minuti:140,fonte_riscaldamento:'Riserva'});
+  const html=render();
+  assert.match(html,/60 min · Individuale/);
+  assert.match(html,/140 min · Riserva/);
+  assert.match(html,/Salite valide: 4 · Pause valide: 1/);
+  assert.doesNotMatch(html,/Reparto · Salite|% individuale|Misto|999 min|del reparto o della macchina|Ultime simulazioni|Storico riscaldamento|Storico dispersione/);
+});

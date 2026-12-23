@@ -126,7 +126,57 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plans[A]['anticipo_minuti'],120)
         self.assertFalse(self.calls)
         await self.tick()
-        self.assertEqual([r['unita'] for r in self.engine.sim_history['Officina']],[A])
+        forecast=self.states['sensor.ariabox_scheduler_officina_prossima_accensione']
+        self.assertEqual(forecast.state,plans[A]['prossima_accensione'])
+        self.assertEqual(forecast.attributes['modalita'],'simulazione')
+        self.assertNotIn('storico',forecast.attributes)
+        self.assertNotIn('sensor.ariabox_scheduler_officina_ultima_accensione_simulata',self.states)
+        self.assertNotIn('sim_history',vars(self.engine))
+        self.assertFalse(self.calls)
+
+    async def test_upgrade_removes_only_obsolete_stores_for_this_entry_once(self):
+        module=import_module('custom_components.ariabox_scheduler')
+        entry=self.engine.entry
+        entry.version,entry.minor_version=1,1
+        self.engine.h.config_entries=MagicMock()
+        update=self.engine.h.config_entries.async_update_entry
+        update.side_effect=lambda item,minor_version:setattr(item,'minor_version',minor_version)
+        files={'ariabox_scheduler.test.'+key:key for key in
+               ['learning','simulation','learning_units','manual']}
+        files['ariabox_scheduler.other.learning']='other'
+        def make_store(hass, version, name):
+            return SimpleNamespace(async_remove=AsyncMock(side_effect=lambda:files.pop(name,None)))
+        with patch.object(module, 'Store', side_effect=make_store) as stores:
+            self.assertTrue(await module.async_migrate_entry(self.engine.h,entry))
+            self.assertTrue(await module.async_migrate_entry(self.engine.h,entry))
+            self.assertEqual(stores.call_count,2)
+            self.assertEqual(entry.minor_version,2)
+            update.assert_called_once_with(entry,minor_version=2)
+            self.assertEqual(files,{'ariabox_scheduler.test.learning_units':'learning_units',
+                                    'ariabox_scheduler.test.manual':'manual',
+                                    'ariabox_scheduler.other.learning':'other'})
+
+    async def test_upgrade_accepts_absent_archives(self):
+        module=import_module('custom_components.ariabox_scheduler')
+        entry=self.engine.entry
+        entry.version,entry.minor_version=1,1
+        self.engine.h.config_entries=MagicMock()
+        with patch.object(module,'Store',return_value=SimpleNamespace(async_remove=AsyncMock())):
+            self.assertTrue(await module.async_migrate_entry(self.engine.h,entry))
+        self.engine.h.config_entries.async_update_entry.assert_called_once_with(entry,minor_version=2)
+
+    async def test_cleanup_io_error_does_not_disable_controller(self):
+        module=import_module('custom_components.ariabox_scheduler')
+        entry=self.engine.entry
+        entry.version,entry.minor_version=1,1
+        self.engine.h.config_entries=MagicMock()
+        remove=AsyncMock(side_effect=[None,PermissionError('test'),None,None])
+        with patch.object(module,'Store',return_value=SimpleNamespace(async_remove=remove)):
+            with self.assertLogs(module._LOG,level='WARNING'):
+                self.assertTrue(await module.async_migrate_entry(self.engine.h,entry))
+            self.engine.h.config_entries.async_update_entry.assert_not_called()
+            self.assertTrue(await module.async_migrate_entry(self.engine.h,entry))
+        self.engine.h.config_entries.async_update_entry.assert_called_once_with(entry,minor_version=2)
 
     async def test_summer_and_min_off(self):
         self.now=self.now.replace(month=7)
@@ -178,65 +228,64 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn((A,'heat'),self.calls)
         self.assertIn((B,'heat'),self.calls)
 
-    async def test_archive_read_only_and_individual_starts(self):
+    async def test_load_skips_group_archive_and_keeps_individual_measurements(self):
+        module=import_module('custom_components.ariabox_scheduler')
         self.shift=self.now+timedelta(hours=8)
         self.options['advance_margin']=20
         self.climate(A,18)
         self.climate(B,18)
-        archive={'Officina':self.history(12),'Montaggio':self.history(3)}
-        for name,value in [('group',archive),('unit',{A:self.history(6)[:9]}),
-                           ('sim',{}),('manual',{})]:
-            store=MagicMock()
-            store.async_load=AsyncMock(return_value=value)
-            setattr(self.engine,name+'_store',store)
+        with patch.object(module, 'Store', side_effect=lambda *args: MagicMock()) as stores:
+            self.engine=module.Engine(self.engine.h,self.engine.entry)
+            self.assertCountEqual([call.args[2] for call in stores.call_args_list],
+                                  ['ariabox_scheduler.test.learning_units','ariabox_scheduler.test.manual'])
+        self.engine.unit_store.async_load=AsyncMock(return_value={A:self.history(6),B:self.history(6)[:9]})
+        self.engine.manual_store.async_load=AsyncMock(return_value={})
         await self.engine.load()
         plans=await self.tick()
-        self.engine.group_store.async_load.assert_awaited_once()
-        self.engine.group_store.async_delay_save.assert_not_called()
-        self.engine.group_store.async_save.assert_not_called()
-        self.assertEqual(archive['Officina'],self.history(12))
-        self.assertEqual([plans[e]['anticipo_minuti'] for e in (A,B)],[68,80])
-        self.assertEqual([plans[e]['fonte_riscaldamento'] for e in (A,B)],['Misto','Reparto'])
-        self.assertEqual([plans[e]['percentuale_individuale_riscaldamento'] for e in (A,B)],[25,0])
-        self.assertEqual(plans[B]['campioni'],1)
-        self.assertIsNone(plans[A]['percentuale_individuale_dispersione'])
+        self.assertEqual([plans[e]['anticipo_minuti'] for e in (A,B)],[50,140])
+        self.assertEqual([plans[e]['fonte_riscaldamento'] for e in (A,B)],['Individuale','Riserva'])
+        self.assertNotIn('percentuale_individuale_riscaldamento',plans[A])
+        self.assertEqual(plans[B]['riscaldamenti_validi'],1)
+        self.assertEqual(set(self.engine.winter_models),{A,B})
+        for item in plans.values():
+            self.assertNotIn('riscaldamenti_reparto',item)
+            self.assertNotIn('raffreddamenti_reparto',item)
         self.assertFalse(self.calls)
-        self.now=self.shift-timedelta(minutes=80)
+        self.now=self.shift-timedelta(minutes=140)
         await self.tick()
         self.assertEqual(self.calls,[(B,'heat')])
 
-    async def test_no_borrowing_from_expired_or_other_group(self):
+    async def test_expired_history_uses_reserve_only_if_cold(self):
         self.shift=self.now+timedelta(hours=8)
         self.options.update(advance_margin=20,learning_days=1)
         self.climate(A,18)
         self.climate(B,19)
-        self.engine.unit_history={}
-        self.engine.group_history={'Montaggio':self.history(3),'Officina':self.history(6)+[None,[]]}
         plans=await self.tick()
         self.assertEqual(plans[A]['fonte_riscaldamento'],'Riserva')
         self.assertEqual(plans[A]['anticipo_minuti'],140)
         self.assertEqual(plans[B]['anticipo_minuti'],0)
-        self.assertIsNone(plans[A]['percentuale_individuale_riscaldamento'])
-        self.options['learning_days']=10
-        del self.engine.group_history['Officina']
-        self.assertEqual((await self.tick())[A]['fonte_riscaldamento'],'Riserva')
+        self.assertNotIn('percentuale_individuale_dispersione',plans[A])
 
-    async def test_group_loss_predicts_cooling_for_warm_unit(self):
+    async def test_only_unit_with_own_cooling_history_projects_loss(self):
         self.shift=self.now+timedelta(hours=8)
         self.states.async_set('sensor.pdc_temperatura_esterna','5',{})
         self.climate(A,19)
+        self.climate(B,19)
         rows=[]
-        for days in (3,2,1):
+        for days in (6,5,4):
             t=(self.now-timedelta(days=days)).timestamp()
             rows.extend([t+i*300,19-i/24,'off',5] for i in range(13))
-        self.engine.group_history={'Officina':rows}
+        self.engine.unit_history[A]=rows+self.history(12)
         plans=await self.tick()
         self.assertEqual(plans[A]['fonte_riscaldamento'],'Individuale')
-        self.assertEqual(plans[A]['fonte_dispersione'],'Reparto')
+        self.assertEqual(plans[A]['fonte_dispersione'],'Individuale')
         self.assertEqual(plans[A]['calo_stimato_un_ora'],.5)
         self.assertTrue(plans[A]['dispersione_applicata'])
         self.assertLess(plans[A]['temperatura_avvio_stimata'],19)
         self.assertGreater(plans[A]['anticipo_minuti'],0)
+        self.assertEqual(plans[B]['fonte_dispersione'],'Non disponibile')
+        self.assertFalse(plans[B]['dispersione_applicata'])
+        self.assertEqual(plans[B]['anticipo_minuti'],0)
         self.assertFalse(self.calls)
 
     async def test_standby_threshold_is_shared_but_start_is_individual(self):

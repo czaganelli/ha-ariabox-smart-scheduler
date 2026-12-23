@@ -6,7 +6,7 @@ import unittest
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "custom_components" / "ariabox_scheduler"))
-from winter import WinterModel, blend, learn, plan
+from winter import WinterModel, learn, plan
 
 
 def series(values, mode='heat', external=5, start=0):
@@ -80,29 +80,21 @@ class WinterTests(unittest.TestCase):
         self.assertLess(lead, 90)
         self.assertAlmostEqual(temp, 18.5)
 
-    def test_progressive_rates_are_independent(self):
+    def test_independent_minimum_for_each_measurement(self):
+        off = series([5+14*math.exp(-0.04*i/12) for i in range(13)], 'off')
         for n in range(5):
             for m in range(5):
-                unit = WinterModel(2 if n else None, 0 if m else None, n, m, n*6)
-                result = blend(unit, self.model)
-                self.assertEqual(result.heat_per_hour, 1+n/4)
-                self.assertAlmostEqual(result.loss_per_hour, .02*(1-m/4))
-                self.assertEqual((result.heat_unit_pct, result.loss_unit_pct), (25*n, 25*m))
-                self.assertEqual((result.warmups, result.cooldowns), (n, m))
+                with self.subTest(warmups=n,cooldowns=m):
+                    rows = combine(*([self.step]*n + [off]*m))
+                    model = learn(rows, 9*86400, 19, 5, 10)
+                    self.assertEqual((model.warmups,model.cooldowns),(n,m))
+                    self.assertEqual(model.heat_per_hour,1 if n>=3 else None)
+                    if m>=3:
+                        self.assertAlmostEqual(model.loss_per_hour,.04)
+                    else:
+                        self.assertIsNone(model.loss_per_hour)
 
-    def test_provisional_measurements_require_matching_reference(self):
-        off = series([5+14*math.exp(-0.04*i/12) for i in range(13)], 'off')
-        unit = learn(combine(self.step, off, off), self.now, 19, 5, 10, provisional=True)
-        result = blend(unit, self.model)
-        self.assertEqual(result.heat_unit_pct, 25)
-        self.assertEqual(result.loss_unit_pct, 50)
-        self.assertAlmostEqual(result.loss_per_hour, .03)
-        partial = blend(unit, WinterModel(None, 0, 2, 3, 24))
-        self.assertIsNone(partial.heat_unit_pct)
-        self.assertIsNone(partial.heat_per_hour)
-        self.assertAlmostEqual(partial.loss_per_hour, .02)
-        empty = WinterModel(None, None, 0, 0, 0)
-        self.assertIsNone(blend(unit, empty).loss_per_hour)
-        self.assertEqual(blend(self.model, empty).heat_unit_pct, 100)
-        self.assertEqual(blend(self.model, empty).loss_unit_pct, 100)
-        self.assertEqual(blend(WinterModel(2, 0, 6, 8, 36), self.model).heat_per_hour, 2)
+    def test_short_individual_history_uses_configured_reserve(self):
+        model=learn(combine(self.step,self.step),self.now,19,5,10)
+        self.assertIsNone(model.heat_per_hour)
+        self.assertEqual(plan(model,17,19,5,{'advance_margin':7},480)[0],127)
