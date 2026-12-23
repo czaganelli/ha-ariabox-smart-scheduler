@@ -1,7 +1,43 @@
 class AriaboxSchedulerCard extends HTMLElement {
  constructor(){super();this.attachShadow({mode:'open'});this.open=new Set()}
  setConfig(c){this.config=c;this.render()}
- set hass(h){this._hass=h;this.render()}
+ set hass(h){this._hass=h;this.resolveDefrost(h);this.render()}
+ async resolveDefrost(h){
+  // Resolve renamed Current sensors once per connection, never per state update.
+  const connection=h.connection||h.callWS;
+  if(!h.callWS||this.defrostConnection===connection)return;
+  this.defrostConnection=connection;
+  this.defrostIds=null;
+  try{
+   const rows=await h.callWS({type:'config/entity_registry/list'});
+   if(this.defrostConnection!==connection)return;
+   const byKey=new Map();
+   for(const r of rows){
+    if(r.platform==='ariabox'&&r.entity_id.startsWith('sensor.')&&
+       r.unique_id?.endsWith('_32018')&&!r.disabled_by)byKey.set(r.unique_id,r);
+   }
+   const ids=new Map();
+   for(const r of rows){
+    if(r.platform!=='ariabox'||!r.entity_id.startsWith('climate.')||!r.unique_id?.endsWith('_climate'))continue;
+    const sensor=byKey.get(r.unique_id.replace(/_climate$/,'_32018'));
+    ids.set(r.entity_id,sensor&&sensor.device_id===r.device_id?sensor.entity_id:null);
+   }
+   this.defrostIds=ids;
+  }catch{
+   // Without registry access, use the configured or standard entity name.
+   return;
+  }
+  this.render();
+ }
+ isDefrosting(entity){
+  const id=this.config.entities?.[entity]?.defrost??(this.defrostIds?.has(entity)?
+   this.defrostIds.get(entity):'sensor.'+entity.split('.')[1]+'_sbrinamento');
+  if(!id)return false;
+  const h=this._hass,device=h.entities?.[entity]?.device_id,source=h.entities?.[id]?.device_id;
+  if(device&&source&&source!==device)return false;
+  const value=h.states[id]?.state;
+  return value==='1'||value==='on';
+ }
  getCardSize(){return 5}
  render(){
   if(!this.config||!this._hass)return;
@@ -37,7 +73,7 @@ class AriaboxSchedulerCard extends HTMLElement {
     '.metric{min-width:0;overflow-wrap:anywhere}.metric b{display:block;margin-top:3px;font-size:13px;font-weight:600}.group{border-top:1px solid var(--divider-color);padding:10px 0}'+
     'button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%;padding:0}.on{color:var(--success-color,#27934b)}'+
     '.warn{color:var(--warning-color,#c78a00)}.history{font-size:12px;line-height:1.6}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
-    '.unit .row{align-items:flex-start}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
+    '.unit .row{align-items:flex-start;flex-wrap:wrap}.unit .row b{overflow-wrap:anywhere}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
     '.info{border-left-color:var(--divider-color)}.unit-link{font:inherit;text-align:left;width:auto;text-decoration:underline;text-decoration-style:dotted}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
     '.plan{padding-top:7px}.plan .row{flex-wrap:wrap;gap:3px}.plan b{font-size:12px;overflow-wrap:anywhere}'+
     '</style>';
@@ -126,7 +162,8 @@ class AriaboxSchedulerCard extends HTMLElement {
      if(override)return 'Manuale';
      if(root.state!=='attivo'||g.monitor_only||g.enabled===false)return 'Fuori gestione';
      const type=mode==='heat'?'Riscaldamento':mode==='cool'?'Raffrescamento':mode;
-     return ({mantenimento:'Mantenimento',normale:type+' normale',anticipo:type+' in anticipo',
+     const normal=type+' normale'+(phase==='normale'&&mode==='heat'&&this.isDefrosting(entity)?' · Sbrinamento':'');
+     return ({mantenimento:'Mantenimento',normale:normal,anticipo:type+' in anticipo',
         arresto:'Spegnimento in corso',errore:'Comando non confermato',manuale:'Manuale'})[phase]||type;
     };
     const origin=(source,pct)=>esc(source)+(numeric(pct)?' · '+num(pct,0)+'% individuale':'');
