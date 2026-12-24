@@ -76,3 +76,19 @@ class TestCalendarOptions(unittest.IsolatedAsyncioTestCase):
         values = await self.suggestions({'create_holiday': True, 'new_holiday_name': ''})
         self.assertIsNone(values['closure'])
         self.assertEqual(self.flow.config_entry.options, {**self.other, **self.calendars})
+
+    async def test_indoor_thresholds_and_stored_dates(self):
+        self.flow.config_entry.options['winter_month']=11
+        result=await self.flow.async_step_general({'indoor_auto':True,'winter':19,'summer':26})
+        self.assertEqual(result['data']['winter_month'],11)
+        for winter in (26,27):
+            result=await self.flow.async_step_general({'indoor_auto':True,'winter':winter,'summer':26})
+            self.assertEqual(result['errors'],{'winter':'invalid_thresholds'})
+        self.other['groups']['Officina'].update(inherit=False,winter=25,summer=24,units=['climate.pdc3'])
+        result=await self.flow.async_step_general({'indoor_auto':True,'winter':19,'summer':26})
+        self.assertEqual(result['errors'],{'base':'invalid_group_thresholds'})
+        self.flow.config_entry.options['indoor_auto']=True
+        self.flow.name='Officina'
+        self.flow.hass=SimpleNamespace(states={})
+        result=await self.flow.async_step_members({'winter':24})
+        self.assertEqual(result['errors'],{'winter':'invalid_thresholds'})

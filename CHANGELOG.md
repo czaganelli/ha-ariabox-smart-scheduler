@@ -2,6 +2,15 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.0 — 2026-12-24
+
+- In **Configura → Generale e fotovoltaico** è disponibile **Estate e inverno automatici per singola Ariabox**. L’opzione è disattivata per impostazione predefinita. Le installazioni esistenti continuano a usare le date salvate.
+- Durante il turno ogni Ariabox usa la propria temperatura interna. Riscalda sotto la soglia invernale, raffresca sopra quella estiva e si spegne nella zona neutra, soglie incluse. Macchine dello stesso reparto possono lavorare in modalità diverse.
+- Al rientro nella zona neutra termina anche l’anticipo. Prima di invertire il funzionamento si applica il tempo minimo OFF. In automatico lo Stby, se abilitato, può riscaldare fuori turno anche in estate. L’avvio manuale mantiene la selezione per data.
+- La card integrata mostra la richiesta di ogni macchina, riconosce i sensori Modbus con nomi come `sensor.modbus_pdc3_potenza` e `sensor.modbus_pdc3_energia` e converte W e Wh in kW e kWh. Le associazioni YAML esplicite hanno la precedenza.
+- Se mancano letture, la card mostra le somme parziali e il numero di macchine incluse. **Dettaglio macchine** indica quali sensori controllare.
+- Dopo l’aggiornamento riavviare Home Assistant e ricaricare la dashboard. Per verificare le richieste senza inviare comandi, usare **Solo monitoraggio**.
+
 ## 0.3.2 — 2026-12-23
 
 - Ogni Ariabox calcola l’anticipo usando solo i propri campioni. Se i dati di riscaldamento sono insufficienti, lo Scheduler usa la riserva configurata quando serve.

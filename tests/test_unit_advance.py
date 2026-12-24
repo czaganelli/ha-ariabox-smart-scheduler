@@ -535,3 +535,109 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.climate(A,17,'heat',21)
         await self.tick()
         self.assertFalse(self.calls)
+
+    async def test_indoor_mixed_shift_and_exact_boundaries(self):
+        c='climate.pdc3'
+        self.options.update(indoor_auto=True)
+        self.group['units'].append(c)
+        self.states.async_set(CAL,'on',{})
+        self.climate(A,18.9)
+        self.climate(B,26.1)
+        self.climate(c,22,'heat')
+        plans=await self.tick()
+        self.assertEqual(self.calls,[(B,26),(c,'off'),(A,'heat'),(B,'cool')])
+        self.assertEqual([plans[e]['modalita_richiesta'] for e in (A,B,c)],['heat','cool','off'])
+        self.assertIsNone(plans[c]['prossima_accensione'])
+        self.assertEqual(self.states['sensor.ariabox_scheduler_test_riepilogo'].attributes['stagione'],'auto')
+        self.climate(A,19,'heat')
+        self.climate(B,26,'cool',26)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'off'),(B,'off')])
+        await self.tick()
+        self.assertFalse(self.calls)
+
+    async def test_indoor_advance_uses_both_modes_and_clears_neutral(self):
+        self.options.update(indoor_auto=True)
+        self.climate(B,29)
+        plans=await self.tick()
+        self.assertEqual(self.calls,[(B,26),(A,'heat'),(B,'cool')])
+        self.assertTrue(all(p['anticipo_in_corso'] for p in plans.values()))
+        self.climate(A,19,'heat')
+        plans=await self.tick()
+        self.assertEqual(self.calls,[(A,'off')])
+        self.assertNotIn(A,self.engine.preheat)
+        self.assertTrue(plans[B]['anticipo_in_corso'])
+        self.assertIsNone(plans[A]['anticipo_minuti'])
+
+    async def test_indoor_july_standby_and_hard_block(self):
+        self.now=self.now.replace(month=7)
+        self.shift=self.now+timedelta(hours=12)
+        self.options.update(indoor_auto=True,adaptive=False)
+        self.climate(A,13)
+        self.climate(B,29)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,16),(A,'heat')])
+        self.assertEqual(self.phase[A]['fase'],'mantenimento')
+        self.assertFalse(self.phase[B]['attivo'])
+        self.states.async_set('sensor.lock','on',{})
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'off')])
+
+    async def test_indoor_overrides_missing_and_monitor(self):
+        self.options.update(indoor_auto=True)
+        self.states.async_set(CAL,'on',{})
+        self.group.update(inherit=False,winter=16,summer=23)
+        self.climate(A,17,'heat')
+        self.climate(B,24)
+        self.options['monitor_only']=True
+        plans=await self.tick()
+        self.assertFalse(self.calls)
+        self.assertEqual([plans[e]['modalita_richiesta'] for e in (A,B)],['off','cool'])
+        self.options['monitor_only']=False
+        self.climate(A,float('nan'),'heat')
+        await self.tick()
+        self.assertEqual(self.calls,[(B,23),(B,'cool')])
+        self.assertEqual(self.phase[A]['fase'],'non_gestito')
+        self.climate(B,13,'cool',23)
+        self.engine.manual[B]={'expires_at':None}
+        await self.tick()
+        self.assertFalse(self.calls)
+
+    async def test_indoor_inversion_requires_off_and_restart_delay(self):
+        self.options.update(indoor_auto=True,min_off=60)
+        self.states.async_set(CAL,'on',{})
+        self.climate(A,28,'heat')
+        self.climate(B,21)
+        await self.tick()
+        self.assertEqual(self.calls,[(A,'off')])
+        await self.tick()
+        self.assertNotIn((A,'cool'),self.calls)
+        self.engine.unit_off[A]-=61
+        await self.tick()
+        self.assertEqual(self.calls,[(A,26),(A,'cool')])
+
+    async def test_indoor_start_rechecks_demand_after_target_write(self):
+        self.options.update(indoor_auto=True)
+        self.states.async_set(CAL,'on',{})
+        self.climate(A,19)
+        self.climate(B,27)
+        async def change(*args,**kwargs):
+            result=await self.async_call(*args,**kwargs)
+            if args[1]=='set_temperature':
+                self.climate(B,25)
+            return result
+        self.engine.h.services=SimpleNamespace(async_call=change)
+        await self.tick()
+        self.assertEqual(self.calls,[(B,26)])
+
+    async def test_upgrade_preserves_date_selection_until_explicitly_enabled(self):
+        self.assertNotIn('indoor_auto',self.options)
+        self.states.async_set(CAL,'on',{})
+        self.climate(A,18)
+        self.climate(B,28)
+        for month, expected in [(12,'heat'),(7,'cool')]:
+            self.now=self.now.replace(month=month)
+            self.shift=self.now+timedelta(hours=2)
+            plans=await self.tick()
+            self.assertEqual(self.states['sensor.ariabox_scheduler_test_riepilogo'].attributes['stagione'],expected)
+            self.assertEqual({p['modalita_richiesta'] for p in plans.values()},{expected})

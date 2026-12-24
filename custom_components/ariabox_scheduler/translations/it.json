@@ -28,6 +28,7 @@
         "title": "Generale",
         "data": {
           "enabled": "Abilita comandi automatici",
+          "indoor_auto": "Estate e inverno automatici per singola Ariabox",
           "winter": "Temperatura inverno",
           "summer": "Temperatura estate",
           "winter_month": "Mese inizio inverno",
@@ -54,6 +55,8 @@
           "monitor_only": "Solo monitoraggio (nessun comando alle macchine)"
         },
         "data_description": {
+          "indoor_auto": "Ogni macchina usa la propria temperatura interna. Riscalda sotto la soglia invernale, raffresca sopra quella estiva e si spegne tra le due soglie, estremi inclusi. Disattiva per usare le date.",
+          "delta": "In modalità automatica per temperatura questa soglia si applica al calcolo dell’anticipo. Durante il turno valgono le due temperature impostate.",
           "enabled": "Abilita l'invio di comandi da parte dello Scheduler.",
           "monitor_only": "Blocca tutti i comandi climate su tutti i gruppi, senza interrompere la simulazione.",
           "lock": "Ripristina il setpoint previsto durante calendario o anticipo.",
@@ -153,6 +156,8 @@
       }
     },
     "error": {
+      "invalid_thresholds": "La temperatura invernale deve essere inferiore a quella estiva.",
+      "invalid_group_thresholds": "Controlla i gruppi con temperature personalizzate. In ogni gruppo la soglia invernale deve essere inferiore a quella estiva.",
       "invalid_dates": "Date non valide o coincidenti",
       "duplicate_unit": "Una macchina appartiene già a un altro gruppo",
       "empty_group": "Seleziona almeno una macchina",

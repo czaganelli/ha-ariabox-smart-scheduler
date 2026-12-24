@@ -11,8 +11,23 @@ def number(lo,hi,step=1):
 def entity(domain,multiple=False):
     return s.EntitySelector(s.EntitySelectorConfig(domain=domain,multiple=multiple))
 def schema(fields,data):
-    return vol.Schema({vol.Required(k,default=data.get(k,d)):v for k,d,v in fields})
-GENERAL=[('enabled',False,bool),('monitor_only',True,bool),('winter',20,number(10,30,.5)),('summer',26,number(10,30,.5)),('winter_month',10,number(1,12)),('winter_day',15,number(1,31)),('summer_month',4,number(1,12)),('summer_day',15,number(1,31)),('delta',.5,number(0,5,.5)),('lock',True,bool),('lock_delay',30,number(0,600)),('adaptive',True,bool),('learning_days',10,number(7,90)),('max_advance',360,number(30,720)),('fallback_advance',120,number(0,720)),('advance_margin',20,number(0,30)),('min_on',900,number(0,3600)),('min_off',600,number(0,3600)),('fv',False,bool),('export_positive',True,bool),('power_kw',False,bool),('reserve',5,number(0,500)),('surplus_step',10,number(1,500)),('max_offset',2,number(0,5,.5))]
+    result={}
+    for key,default,selector in fields:
+        value=data.get(key,default)
+        if key in ('winter_month','winter_day','summer_month','summer_day'):
+            marker=data_entry_flow.Required(key,default=value,visible={'field':'indoor_auto','value':False})
+        else:
+            marker=vol.Required(key,default=value)
+        result[marker]=selector
+    return vol.Schema(result)
+
+
+def ordered(settings):
+    return float(settings.get('winter',20)) < float(settings.get('summer',26))
+
+
+
+GENERAL=[('enabled',False,bool),('monitor_only',True,bool),('indoor_auto',False,bool),('winter',20,number(10,30,.5)),('summer',26,number(10,30,.5)),('winter_month',10,number(1,12)),('winter_day',15,number(1,31)),('summer_month',4,number(1,12)),('summer_day',15,number(1,31)),('delta',.5,number(0,5,.5)),('lock',True,bool),('lock_delay',30,number(0,600)),('adaptive',True,bool),('learning_days',10,number(7,90)),('max_advance',360,number(30,720)),('fallback_advance',120,number(0,720)),('advance_margin',20,number(0,30)),('min_on',900,number(0,3600)),('min_off',600,number(0,3600)),('fv',False,bool),('export_positive',True,bool),('power_kw',False,bool),('reserve',5,number(0,500)),('surplus_step',10,number(1,500)),('max_offset',2,number(0,5,.5))]
 class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     VERSION=1
     MINOR_VERSION=2
@@ -97,14 +112,22 @@ class Options(config_entries.OptionsFlow):
     async def async_step_general(self,user_input=None):
         errors={}
         if user_input is not None:
-            import datetime
-            try:
-                a=datetime.date(2001,int(user_input['winter_month']),int(user_input['winter_day']))
-                b=datetime.date(2001,int(user_input['summer_month']),int(user_input['summer_day']))
-                if a==b:raise ValueError()
-            except ValueError:errors['base']='invalid_dates'
+            if user_input.get('indoor_auto'):
+                groups=self.config_entry.options.get('groups',{})
+                if not ordered(user_input):
+                    errors['winter']='invalid_thresholds'
+                elif any(not g.get('inherit',True) and not ordered(g) for g in groups.values()):
+                    errors['base']='invalid_group_thresholds'
+            else:
+                import datetime
+                try:
+                    a=datetime.date(2001,int(user_input['winter_month']),int(user_input['winter_day']))
+                    b=datetime.date(2001,int(user_input['summer_month']),int(user_input['summer_day']))
+                    if a==b:raise ValueError()
+                except ValueError:errors['base']='invalid_dates'
             if not errors:return self.save(**user_input)
-        return self.async_show_form(step_id='general',data_schema=schema(GENERAL,user_input or self.config_entry.options),errors=errors)
+        data={**self.config_entry.options,**(user_input or {})}
+        return self.async_show_form(step_id='general',data_schema=schema(GENERAL,data),errors=errors)
     async def async_step_sources(self,user_input=None):
         calendars=('closure','holiday')
         sensors=(('outdoor','sensor'),('power','sensor'),('block','input_boolean'))
@@ -180,7 +203,10 @@ class Options(config_entries.OptionsFlow):
             values={**old,**{k:v for k,v in user_input.items() if k not in ('create_calendar','new_calendar_name')}}
             # Fields hidden by Home Assistant are omitted from user_input;
             # merging old preserves their configured values when a toggle changes.
-            if user_input.get('create_calendar'):
+            if (self.config_entry.options.get('indoor_auto') and not values.get('inherit',True)
+                    and not ordered(values)):
+                errors['winter']='invalid_thresholds'
+            if not errors and user_input.get('create_calendar'):
                 try:
                     values['calendar']=await self.create_local_calendar(user_input.get('new_calendar_name',''))
                 except (ValueError,KeyError) as err:
