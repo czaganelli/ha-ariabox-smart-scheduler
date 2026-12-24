@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.1 — 2026-12-24
+
+- Con **Ariabox Card 1.3.3** puoi usare **Man. → Accendi** per la sola macchina in Stby anche durante una chiusura o festività attiva. Le altre macchine seguono la programmazione.
+- Lo Scheduler controlla le condizioni prima di impostare la temperatura e prima di avviare la macchina. Restano validi il blocco energetico e Solo monitoraggio. Un calendario di chiusura o festività non disponibile impedisce la forzatura.
+- La chiamata ordinaria a `manual_start` resta bloccata in chiusura. La nuova card richiede esplicitamente l’avvio da Stby. **Termina** o la scadenza restituiscono la macchina allo Scheduler al ciclo successivo.
+- Aggiorna anche la card, riavvia Home Assistant e ricarica la dashboard. L’avvio manuale mantiene il setpoint attuale e la modalità stagionale per data.
+
 ## 0.4.0 — 2026-12-24
 
 - In **Configura → Generale e fotovoltaico** è disponibile **Estate e inverno automatici per singola Ariabox**. L’opzione è disattivata per impostazione predefinita. Le installazioni esistenti continuano a usare le date salvate.
