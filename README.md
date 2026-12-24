@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.0**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.1**.
 
 ## Estate e inverno in base alla temperatura interna
 
@@ -224,9 +224,22 @@ il normale controllo dello Scheduler (ciclo di circa 30 secondi).
 Lo stato è visibile sul sensore `sensor.ariabox_scheduler_*_manuale`,
 con l'attributo `forzature`, e nella card di riepilogo.
 
-**Prerequisiti:** Scheduler abilitato, Solo monitoraggio generale
-e del gruppo disattivati; nessun blocco energetico o chiusura
-globale attiva. Le altre Ariabox del reparto non vengono forzate.
+Lo Scheduler deve essere abilitato. Il blocco energetico e **Solo monitoraggio**
+generale o di gruppo impediscono l’avvio. Anche i calendari di chiusura e
+festività configurati devono essere disponibili.
+
+Durante una chiusura o festività attiva, nella card della macchina in **Stby**
+premi **Man.**, verifica il setpoint, scegli la durata e premi **Accendi**.
+Solo la macchina selezionata passa in manuale. **Termina** o la scadenza
+ripristinano la gestione automatica al ciclo successivo. Il calendario resta
+invariato. Se il setpoint è ancora quello ridotto del mantenimento, dopo
+l’avvio puoi impostare la temperatura desiderata sulla macchina.
+
+Per avviare una macchina durante le chiusure servono **Smart Scheduler 0.4.1**
+e **Ariabox Card 1.3.3** o versioni successive. La card invia `from_standby: true` solo se lo Scheduler
+autorizza l’avvio in chiusura per quella macchina. Le chiamate ordinarie
+a `manual_start` restano bloccate durante una chiusura o festività.
+
 La modalità Manuale può essere attivata anche su un gruppo
 disabilitato, purché lo Scheduler generale sia autorizzato a
 comandare le unità. Nel modello attuale/Legacy si usa la modalità

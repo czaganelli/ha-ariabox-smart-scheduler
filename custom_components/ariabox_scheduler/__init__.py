@@ -23,6 +23,7 @@ MANUAL_DURATIONS=(0,60,120,240,480)
 MANUAL_START_SCHEMA=vol.Schema({
     vol.Required('entity_id'):cv.entity_id,
     vol.Required('duration_minutes'):vol.In(MANUAL_DURATIONS),
+    vol.Optional('from_standby',default=False):cv.boolean,
     vol.Required('temperature'):vol.All(vol.Coerce(float),vol.Range(min=10,max=35)),
 })
 MANUAL_STOP_SCHEMA=vol.Schema({vol.Required('entity_id'):cv.entity_id})
@@ -35,7 +36,8 @@ async def manual_command(hass,call,start):
         raise ValueError(f'Ariabox {target}: associarla a un unico gruppo Scheduler')
     engine=owners[0]
     if start:
-        await engine.manual_start(target,call.data['duration_minutes'],call.data['temperature'])
+        await engine.manual_start(target,call.data['duration_minutes'],call.data['temperature'],
+                                  from_standby=call.data.get('from_standby',False))
     else:
         await engine.manual_stop(target)
 _LOG=logging.getLogger(__name__)
@@ -105,6 +107,13 @@ async def async_unload_entry(hass,entry):
     return True
 
 
+def winter_by_date(options, now):
+    day=(now.month,now.day)
+    start=(int(options.get('winter_month',10)),int(options.get('winter_day',15)))
+    end=(int(options.get('summer_month',4)),int(options.get('summer_day',15)))
+    return (day>=start or day<end) if start>end else start<=day<end
+
+
 def indoor_mode(temp, low, high):
     """Apply the two working setpoints to one indoor reading only."""
     if temp is None or not low < high:
@@ -143,34 +152,59 @@ class Engine:
         return next((g for g in self.entry.options.get('groups',{}).values()
                      if entity_id in g.get('units',[])),None)
 
-    async def manual_start(self,entity_id,minutes,temperature):
+    def manual_block_reason(self,entity_id,*,from_standby=False):
+        """Check live state, including after a slow temperature write."""
+        o=self.entry.options
+        group=self.manual_group(entity_id)
+        if group is None:
+            return 'Ariabox non associata allo Scheduler'
+        if (self.stopped or not o.get('enabled',False) or o.get('monitor_only',True)
+                or group.get('monitor_only',False)):
+            return 'Disattivare Solo monitoraggio e abilitare lo Scheduler'
+        if o.get('block') and self.val(o['block'])!='off':
+            return 'Comando non consentito: blocco energetico attivo o non disponibile'
+        if self.val(entity_id) in (None,'unknown','unavailable'):
+            return 'Ariabox non disponibile'
+        calendars=[self.val(name) for name in (o.get('closure'),o.get('holiday')) if name]
+        if any(value not in ('on','off') for value in calendars):
+            return 'Calendario chiusure o festività non disponibile'
+        if 'on' not in calendars:
+            return None
+        # A regular service call must never override a holiday automatically.
+        if not from_standby:
+            return 'Comando non consentito: chiusura o festività attiva'
+        if (entity_id in self.manual or not group.get('enabled',True)
+                or not group.get('vacation_protection',False)):
+            return 'Forzatura in chiusura disponibile solo in Stby'
+        if o.get('indoor_auto',False):
+            thresholds=o if group.get('inherit',True) else group
+            if indoor_mode(self.temperature(entity_id),float(thresholds.get('winter',20)),
+                           float(thresholds.get('summer',26)))!='heat':
+                return 'Stby non attivo per questa temperatura interna'
+        elif not winter_by_date(o,dt_util.now()):
+            return 'Stby non attivo in questa stagione'
+        return None
+
+    async def manual_start(self,entity_id,minutes,temperature,*,from_standby=False):
         async with self.lock:
             o=self.entry.options
-            group=self.manual_group(entity_id)
-            if group is None:
-                raise ValueError('Ariabox non associata allo Scheduler')
-            if not o.get('enabled',False) or o.get('monitor_only',True) or group.get('monitor_only',False):
-                raise ValueError('Disattivare Solo monitoraggio e abilitare lo Scheduler')
-            if o.get('block') and self.val(o['block'])!='off':
-                raise ValueError('Comando non consentito: blocco energetico attivo')
-            if any(name and self.val(name)!='off' for name in (o.get('closure'),o.get('holiday'))):
-                raise ValueError('Comando non consentito: chiusura o festività attiva')
+            reason=self.manual_block_reason(entity_id,from_standby=from_standby)
+            if reason:
+                raise ValueError(reason)
             state=self.state(entity_id)
-            if state is None or state.state in ('unknown','unavailable'):
-                raise ValueError('Ariabox non disponibile')
             temp=max(float(state.attributes.get('min_temp',10)),
                      min(float(state.attributes.get('max_temp',35)),float(temperature)))
             now=dt_util.now()
-            day=(now.month,now.day);winter_start=(int(o.get('winter_month',10)),int(o.get('winter_day',15)))
-            summer_start=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
-            winter=(day>=winter_start or day<summer_start) if winter_start>summer_start else winter_start<=day<summer_start
-            mode='heat' if winter else 'cool'
+            mode='heat' if winter_by_date(o,now) else 'cool'
             if mode not in state.attributes.get('hvac_modes',[]):
                 raise ValueError(f'Modalità {mode} non supportata da {entity_id}')
             # Set the temperature before switching HVAC, then hand the device
             # to the override. No retries of potentially unsafe writes.
             if not await self.call(entity_id,'set_temperature',temperature=temp):
                 raise ValueError('Impossibile impostare la temperatura')
+            reason=self.manual_block_reason(entity_id,from_standby=from_standby)
+            if reason:
+                raise ValueError(reason)
             if not await self.call(entity_id,'set_hvac_mode',hvac_mode=mode):
                 raise ValueError('Accensione manuale non confermata')
             self.preheat.pop(entity_id,None)
@@ -525,8 +559,8 @@ class Engine:
         # A continuous mismatch must be observed in successive managed cycles.
         previous_restore,self.restore_since=self.restore_since,{}
         disabled=not o.get('enabled',False) and not o.get('monitor_only',True)
-        now=dt_util.now();date=(now.month,now.day);w=(int(o.get('winter_month',10)),int(o.get('winter_day',15)));s=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
-        winter=(date>=w or date<s) if w>s else w<=date<s
+        now=dt_util.now()
+        winter=winter_by_date(o,now)
         indoor=o.get('indoor_auto',False)
         season='auto' if indoor else ('heat' if winter else 'cool')
         closure=o.get('closure');block=o.get('block');holiday=o.get('holiday')
@@ -598,6 +632,10 @@ class Engine:
                     'motivo': reason,
                 }
         def publish_summary():
+            if closed:
+                for entity,item in maintenance_detail.items():
+                    if item['attivo'] and not self.manual_block_reason(entity,from_standby=True):
+                        item['avvio_manuale_in_chiusura']=True
             active_units = [
                 entity for entity, item in maintenance_detail.items()
                 if item['attivo']

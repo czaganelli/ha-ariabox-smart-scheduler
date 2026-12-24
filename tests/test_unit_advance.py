@@ -641,3 +641,82 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
             plans=await self.tick()
             self.assertEqual(self.states['sensor.ariabox_scheduler_test_riepilogo'].attributes['stagione'],expected)
             self.assertEqual({p['modalita_richiesta'] for p in plans.values()},{expected})
+
+    async def test_manual_holiday_only_requested_unit_and_expiry(self):
+        self.calendar_fixture({})
+        self.options.update(min_on=0)
+        self.states.async_set('calendar.feste','on',{})
+        self.engine.manual_store.async_save=AsyncMock()
+        await self.tick()
+        self.assertTrue(self.phase[A]['avvio_manuale_in_chiusura'])
+        self.assertFalse(self.calls)
+        with self.assertRaisesRegex(ValueError,'chiusura'):
+            await self.engine.manual_start(A,60,19)
+        self.assertFalse(self.calls)
+        module=sys.modules[self.engine.__class__.__module__]
+        self.engine.h.data={module.DOMAIN:{'test':self.engine}}
+        call=SimpleNamespace(data=dict(entity_id=A,duration_minutes=60,temperature=19,from_standby=True))
+        await module.manual_command(self.engine.h,call,True)
+        self.assertEqual(self.calls,[(A,19),(A,'heat')])
+        await self.tick()
+        self.assertFalse(self.calls)
+        self.assertEqual(self.phase[A]['fase'],'manuale')
+        self.assertEqual(self.phase[B]['fase'],'stby')
+        self.assertEqual(self.states[B].state,'off')
+        self.now+=timedelta(minutes=61)
+        await self.tick()
+        self.assertFalse(self.engine.manual)
+        self.assertEqual(self.calls,[(A,'off')])
+        self.assertTrue(self.phase[A]['attivo'])
+
+    async def test_manual_closure_running_standby_and_stop(self):
+        self.calendar_fixture({})
+        self.states.async_set('calendar.ferie','on',{})
+        self.options.update(indoor_auto=True)
+        self.engine.manual_store.async_save=AsyncMock()
+        self.climate(B,13)
+        await self.tick()
+        self.assertEqual(self.phase[B]['fase'],'mantenimento')
+        self.assertTrue(self.phase[B]['avvio_manuale_in_chiusura'])
+        await self.engine.manual_start(B,120,21,from_standby=True)
+        await self.tick()
+        self.assertEqual(self.states[B].attributes['temperature'],21)
+        self.assertFalse(self.phase[B]['attivo'])
+        await self.engine.manual_stop(B)
+        await self.tick()
+        self.assertEqual(self.calls,[(B,17)])
+        self.assertEqual(self.phase[B]['fase'],'mantenimento')
+
+    async def test_manual_holiday_respects_live_interlocks(self):
+        self.calendar_fixture({})
+        self.states.async_set('calendar.feste','on',{})
+        self.engine.manual_store.async_save=AsyncMock()
+        await self.tick()
+        self.assertTrue(self.phase[A]['avvio_manuale_in_chiusura'])
+        for source,key,bad in [(self.options,'monitor_only',True),(self.options,'enabled',False),
+                (self.group,'enabled',False),(self.group,'monitor_only',True),
+                (self.group,'vacation_protection',False)]:
+            with patch.dict(source,{key:bad}),self.assertRaises(ValueError):
+                await self.engine.manual_start(A,120,21,from_standby=True)
+        for key,bad in [('calendar.ferie','unknown'),('calendar.ferie','unavailable'),
+                        ('sensor.lock','on'),('sensor.lock','unknown'),(A,'unavailable')]:
+            with patch.object(self.states[key],'state',bad),self.assertRaises(ValueError):
+                await self.engine.manual_start(A,120,21,from_standby=True)
+        self.options['indoor_auto']=True
+        self.climate(A,23)
+        with self.assertRaises(ValueError):
+            await self.engine.manual_start(A,120,21,from_standby=True)
+        self.assertFalse(self.calls)
+        self.assertFalse(self.engine.manual)
+
+    async def test_manual_block_after_setpoint_prevents_start(self):
+        self.calendar_fixture({})
+        self.states.async_set('calendar.feste','on',{})
+        async def service(*args,**kwargs):
+            await self.async_call(*args,**kwargs)
+            self.states.async_set('sensor.lock','on',{})
+        self.engine.h.services.async_call=service
+        with self.assertRaisesRegex(ValueError,'blocco energetico'):
+            await self.engine.manual_start(A,60,20,from_standby=True)
+        self.assertEqual(self.calls,[(A,20)])
+        self.assertFalse(self.engine.manual)
