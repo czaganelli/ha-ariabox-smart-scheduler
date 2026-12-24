@@ -1,6 +1,26 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.3.2**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.0**.
+
+## Estate e inverno in base alla temperatura interna
+
+In **Configura → Generale e fotovoltaico** attiva **Estate e inverno automatici per singola Ariabox**. Disattivando l’opzione tornano in uso le date salvate. Le installazioni esistenti continuano a usare le date finché non si abilita la nuova modalità.
+
+Durante il turno ogni macchina usa la propria temperatura interna. Le soglie sono quelle generali o quelle personalizzate nel gruppo. La soglia invernale deve essere inferiore a quella estiva.
+
+| Esempio con soglie 19 e 26 °C | Richiesta |
+|---|---|
+| Meno di 19 °C | Riscaldamento |
+| Da 19 a 26 °C inclusi | Spenta |
+| Oltre 26 °C | Raffrescamento |
+
+La card distingue la richiesta termica dallo stato effettivo. Il calendario continua a definire i turni. La temperatura esterna contribuisce alla previsione dell’anticipo. La compensazione fotovoltaica può modificare il setpoint della macchina, senza cambiare la scelta tra caldo e freddo.
+
+- Ogni macchina mantiene il proprio apprendimento. L’isteresi di avvio in automatico si applica al calcolo dell’anticipo. Il rientro nella zona neutra annulla l’anticipo e ferma la macchina.
+- Prima di invertire il funzionamento lo Scheduler comanda lo spegnimento e attende il tempo minimo OFF configurato. Una temperatura interna mancante durante il turno sospende la regolazione di quella macchina. Il blocco energetico conserva la priorità.
+- Fuori turno resta disponibile il mantenimento in riscaldamento se abilitato, anche in estate in un locale freddo. Il mantenimento non avvia il raffrescamento. Restano valide le festività e le chiusure.
+- Le forzature manuali sono escluse dalla commutazione. Il servizio di avvio manuale mantiene la selezione della stagione per data.
+- Per controllare le richieste senza inviare comandi si può attivare **Solo monitoraggio**.
 
 ## Apprendimento individuale — 0.3.2
 
@@ -376,6 +396,23 @@ I nomi sopra sono esempi: usare gli ID reali dell'impianto. Un `climate` può ap
 ## Esempi di dashboard Lovelace
 
 Dalla 0.2.13, dopo il riavvio la card è disponibile automaticamente: **non** aggiungere una seconda risorsa JavaScript. Se la risorsa era già stata inserita in precedenza, eliminarla da Impostazioni → Dashboard → Risorse.
+
+### Potenza ed energia delle singole macchine
+
+Per vedere entrambe le misure scegliere Compact o Estesa. Mini mostra solo la potenza nel riepilogo. La card somma le macchine distinte di tutti i gruppi, anche quelle spente. Quando manca una lettura, mostra il subtotale con il numero di valori disponibili per quella misura. Se mancano tutte le letture, mostra un trattino. Espandere il reparto e consultare **Dettaglio macchine** per vedere quale sensore controllare.
+
+Per `climate.pdc3` la card cerca nell’ordine `sensor.consumo_istantaneo_pdc3`, `sensor.potenza_pdc3` e `sensor.modbus_pdc3_potenza`. Per l'energia cerca `sensor.consumo_pdc3` e `sensor.modbus_pdc3_energia`. Usa il primo sensore presente per ogni misura. Accetta W o kW e Wh o kWh. In assenza di unità presume kW e kWh.
+
+Le associazioni esplicite nella card Scheduler hanno priorità. Le impostazioni della card singola restano separate. Esempio per una macchina con sensori Modbus personalizzati
+
+```yaml
+type: custom:ariabox-scheduler-card
+layout: extended
+entities:
+  climate.pdc3:
+    power: sensor.modbus_pdc3_potenza
+    energy: sensor.modbus_pdc3_energia
+```
 
 **Vista Compact:**
 

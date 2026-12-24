@@ -108,3 +108,60 @@ test('individual winter history without department counts or weights',()=>{
   assert.match(html,/Salite valide: 4 · Pause valide: 1/);
   assert.doesNotMatch(html,/Reparto · Salite|% individuale|Misto|999 min|del reparto o della macchina|Ultime simulazioni|Storico riscaldamento|Storico dispersione/);
 });
+
+const pdc='climate.pdc3', watts='sensor.modbus_pdc3_potenza', wh='sensor.modbus_pdc3_energia';
+function meterState(id,value,unit){
+  return state(id,value,{unit_of_measurement:unit});
+}
+for(const layout of ['compact','mini','extended'])test(layout+' · Current PDC3 Modbus, missing peer, zero and recovery',()=>{
+  const {states,render}=setup(layout,[pdc,a,pdc]);
+  states[pdc]=state(pdc,'heat');
+  states[watts]=meterState(watts,'3740','W');
+  states[wh]=meterState(wh,'7584000','Wh');
+  let html=render();
+  assert.ok(html.includes('3,74 kW · parziale 1/2'));
+  if(layout==='mini')assert.doesNotMatch(html,/kWh/);
+  else assert.ok(html.includes('7584 kWh · parziale 1/2'));
+  if(layout==='extended')assert.ok(html.includes('sensor.consumo_istantaneo_ariabox_01 · assente'));
+  states['sensor.consumo_istantaneo_ariabox_01']=meterState('sensor.consumo_istantaneo_ariabox_01','0','kW');
+  states['sensor.consumo_ariabox_01']=meterState('sensor.consumo_ariabox_01','unavailable','kWh');
+  html=render();
+  assert.ok(html.includes('3,74 kW</b>'));
+  if(layout!=='mini')assert.ok(html.includes('7584 kWh · parziale 1/2'));
+  states['sensor.consumo_ariabox_01'].state='2';
+  html=render();
+  assert.doesNotMatch(html,/parziale/);
+  if(layout!=='mini')assert.ok(html.includes('Energia totale</small><b>7586 kWh</b>'));
+});
+test('PDC3 explicit mapping wins over defaults, including an invalid reading',()=>{
+  const {states,render}=setup('extended',[pdc],{entities:{[pdc]:{power:watts,energy:wh}}});
+  states[pdc]=state(pdc,'off');
+  states['sensor.consumo_istantaneo_pdc3']=meterState('sensor.consumo_istantaneo_pdc3','900','kW');
+  states[watts]=meterState(watts,'2.5','kW');
+  states[wh]=meterState(wh,'387','kWh');
+  assert.match(render(),/Potenza: 2,50 kW · Energia: 387 kWh/);
+  states[watts].state='unknown';
+  states[wh].attributes.unit_of_measurement='W';
+  const html=render();
+  assert.match(html,/Potenza<\/small><b>— · 0\/1/);
+  assert.match(html,/sensor.modbus_pdc3_potenza · lettura non disponibile/);
+  assert.match(html,/sensor.modbus_pdc3_energia · unità inattesa/);
+  assert.doesNotMatch(html,/900,00 kW/);
+});
+
+test('Indoor auto · separate requests and forecasts in one group',()=>{
+  const {render,states,plans}=setup('extended',[a,b,pdc]);
+  states['sensor.ariabox_scheduler_test_riepilogo'].attributes.stagione='auto';
+  const d=states['sensor.ariabox_scheduler_officina_diagnostica'].attributes;
+  Object.assign(d,{soglia_inverno:19,soglia_estate:26});
+  Object.assign(plans[a],{modalita_richiesta:'heat',temperatura:18,velocita_appresa_ora:2});
+  states[b].state='cool';
+  Object.assign(plans[b],{modalita_richiesta:'cool',temperatura:27,velocita_appresa_ora:3});
+  states[pdc]=state(pdc,'off');
+  Object.assign(plans[pdc],{modalita_richiesta:'off',temperatura:22,fase:'neutra'});
+  const html=render();
+  for (const label of ['Auto · temperatura interna','19,0–26,0 °C','18,0 °C · Caldo',
+      '27,0 °C · Freddo','22,0 °C · Zona neutra','Raffrescamento appreso: 3,00 °C/h',
+      'Riscaldamento stimato: 2,00 °C/h'])assert.ok(html.includes(label),label);
+  assert.doesNotMatch(html,/Zona neutra<\/small><small>Prevista/);
+});

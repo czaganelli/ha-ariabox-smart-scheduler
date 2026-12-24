@@ -103,6 +103,19 @@ async def async_unload_entry(hass,entry):
         # Single config entry today; safe also if several entries are added.
         remove_extra_js_url(hass, hass.data[CARD_URL_KEY])
     return True
+
+
+def indoor_mode(temp, low, high):
+    """Apply the two working setpoints to one indoor reading only."""
+    if temp is None or not low < high:
+        return None
+    if temp < low:
+        return 'heat'
+    if temp > high:
+        return 'cool'
+    return 'off'
+
+
 class Engine:
     def __init__(self,hass,entry):
         self.h=hass;self.entry=entry;self.lock=asyncio.Lock();self.stopped=False
@@ -394,8 +407,10 @@ class Engine:
             intervals=model.intervals
             attrs.update(riscaldamenti_validi=model.warmups,raffreddamenti_validi=model.cooldowns,
                          dispersione_appresa_ora=model.loss_per_hour,pausa_prevista_minuti=round(idle,1) if idle is not None else None)
-        else:
+        elif mode=='cool':
             rate,intervals=self.learned_rate(entity,mode,outdoor,now)
+        else:
+            rate,intervals=None,0
         minutes=None
         reason=skip
         advance=False
@@ -405,6 +420,10 @@ class Engine:
             reason='Unità non disponibile'
         elif temp is None:
             reason='Temperatura ambiente non disponibile'
+        elif mode=='off':
+            reason='Zona neutra'
+        elif mode is None:
+            reason='Soglie non valide'
         elif not reason:
             if winter:
                 anchor=temp
@@ -508,7 +527,8 @@ class Engine:
         disabled=not o.get('enabled',False) and not o.get('monitor_only',True)
         now=dt_util.now();date=(now.month,now.day);w=(int(o.get('winter_month',10)),int(o.get('winter_day',15)));s=(int(o.get('summer_month',4)),int(o.get('summer_day',15)))
         winter=(date>=w or date<s) if w>s else w<=date<s
-        mode='heat' if winter else 'cool'
+        indoor=o.get('indoor_auto',False)
+        season='auto' if indoor else ('heat' if winter else 'cool')
         closure=o.get('closure');block=o.get('block');holiday=o.get('holiday')
         closed=any(e and self.val(e)!='off' for e in (closure,holiday))
         hard_block=bool(block) and self.val(block)!='off'
@@ -543,7 +563,7 @@ class Engine:
         maintenance_window = (
             o.get('enabled', False)
             and not o.get('monitor_only', True)
-            and winter and not hard_block
+            and (indoor or winter) and not hard_block
             and all(not e or self.val(e) in ('on', 'off') for e in (closure, holiday))
         )
         # Publish one status per configured climate so the Card can diagnose
@@ -561,7 +581,7 @@ class Engine:
                     reason = 'gruppo disabilitato'
                 elif not group.get('vacation_protection', False):
                     reason = 'protezione vacanze disabilitata'
-                elif not winter:
+                elif not indoor and not winter:
                     reason = 'fuori stagione invernale'
                 elif hard_block:
                     reason = 'blocco energetico'
@@ -585,7 +605,7 @@ class Engine:
             self.h.states.async_set(
                 f'sensor.ariabox_scheduler_{self.entry.entry_id}_riepilogo',
                 'disattivato' if disabled else 'monitoraggio' if o.get('monitor_only', True) else 'attivo',
-                {'friendly_name': 'Ariabox Scheduler riepilogo', 'stagione': mode,
+                {'friendly_name': 'Ariabox Scheduler riepilogo', 'stagione': season,
                  'temperatura_esterna': outdoor, 'surplus_kw': export,
                  'chiusura': closed, 'blocco': hard_block, 'gruppi': groups,
                  'learning_days': o.get('learning_days', 10),
@@ -612,7 +632,10 @@ class Engine:
                 else:
                     self.unit_on.setdefault(entity,t)
                     self.unit_off.pop(entity,None)
-            base=float((o if g.get('inherit',True) else g).get('winter' if winter else 'summer',20 if winter else 26))
+            thresholds=o if g.get('inherit',True) else g
+            low=float(thresholds.get('winter',20))
+            high=float(thresholds.get('summer',26))
+            base=None if indoor else (low if winter else high)
             group_enabled=g.get('enabled',True)
             monitor=o.get('monitor_only',True) or g.get('monitor_only',False)
             calendar=self.val(g['calendar'])
@@ -642,9 +665,21 @@ class Engine:
                    if g.get('vacation_protection',False) else None)
             options={**o,**{k:g[k] for k in ('max_advance','fallback_advance','advance_margin') if k in g}}
             prior_starts={e:self.preheat.get(e) for e in g['units']}
-            plans={e:self.unit_forecast(e,temps.get(e),now,next_start,active,idle,mode,
-                                        base,outdoor,options,floor,skip,key,monitor,boundary)
-                   for e in g['units']}
+            standby_window={e for e in g['units'] if maintenance_detail[e]['attivo']}
+            plans={}
+            for e in g['units']:
+                temp=temps.get(e)
+                mode=indoor_mode(temp,low,high) if indoor else season
+                target={'heat':low,'cool':high}.get(mode)
+                plan=self.unit_forecast(e,temp,now,next_start,active,idle,mode,
+                                        target,outdoor,options,floor,skip,key,monitor,boundary)
+                plan.update(modalita_richiesta=mode,temperatura_obiettivo=target)
+                plans[e]=plan
+                detail=maintenance_detail[e]
+                detail['modalita_richiesta']=mode
+                if detail['attivo'] and mode!='heat':
+                    detail.update(attivo=False,motivo=plan['motivo_anticipo'] if mode is None
+                                  else 'zona neutra' if mode=='off' else 'richiesta di raffrescamento')
             due={e for e,p in plans.items() if p['anticipo_in_corso']}
             working=active and not hard_block
             for entity,item in plans.items():
@@ -656,32 +691,39 @@ class Engine:
                 elif entity in due:
                     phase='anticipo'
                     detail.update(attivo=False,motivo='anticipo automatico')
+                elif item['modalita_richiesta'] is None:
+                    phase='non_gestito'
                 elif working:
-                    phase='normale'
+                    phase='neutra' if item['modalita_richiesta']=='off' else 'normale'
                 elif detail['attivo']:
                     phase='stby'
                 else:
                     phase='attesa'
                 detail['fase']=item['fase']=phase
 
+            in_demand={e for e in available if plans[e]['modalita_richiesta'] in ('heat','cool')}
+            work_allowed=working and (not indoor or bool(in_demand))
             # Compatibility only: the earliest estimate is never a group command.
             first=max((e for e,p in plans.items() if p['anticipo_minuti'] is not None),
                       key=lambda e:plans[e]['anticipo_minuti'],default=None)
             main=plans.get(first,{})
             diagnostic={
                 'gruppo':key,'temperatura_media':avg,'temperatura_obiettivo':base,
+                'soglia_inverno':low,'soglia_estate':high,
                 'prossimo_turno':next_start.isoformat() if next_start else None,
                 'turni_esclusi':skipped,'errore_calendario':calendar_error,
                 'anticipi_unita':plans,'prima_unita':first,
                 'prossima_accensione':main.get('prossima_accensione'),
                 'anticipo_minuti':main.get('anticipo_minuti'),
-                'motivo_anticipo':main.get('motivo_anticipo') or skip or 'Nessuna unità disponibile',
+                'motivo_anticipo':main.get('motivo_anticipo') or skip or (
+                    'Zona neutra' if indoor and available and all(plans[e]['modalita_richiesta']=='off'
+                    for e in available) else 'Nessuna unità disponibile'),
                 'offset_fv':self.offset.get(key,0),'disponibile':bool(units) and len(valid)==len(units),
                 'calendario':g['calendar'],'unita':units,
                 'protezione_abilitata':g.get('vacation_protection',False),'gruppo_abilitato':group_enabled,
                 'solo_monitoraggio':monitor,'anticipo_automatico':bool(adaptive),
                 'mantenimento_setpoint':bool(not monitor and o.get('enabled',False)
-                                            and o.get('lock',True) and (working or due))}
+                                            and o.get('lock',True) and (work_allowed or due))}
             if len(plans)==1:
                 diagnostic.update(next(iter(plans.values())))
             slug=slugify(key)
@@ -695,10 +737,9 @@ class Engine:
                 self.publish_forecast(key,slug,diagnostic,outdoor,closed)
                 continue
 
-            # The normal shift retains the group's operating threshold. Before
-            # the shift, each unit may preheat while its peers remain in standby.
-            work_target=base
-            if working or due:
+            # The PV correction changes the target, never the choice of season.
+            offset=0
+            if work_allowed or due:
                 offset=self.offset.get(key,0)
                 if not g.get('eco',True) or export is None:offset=0
                 elif export>=o.get('reserve',5)+o.get('surplus_step',10):
@@ -713,10 +754,9 @@ class Engine:
                             offset=max(0,offset-.5);self.mismatch[('eco',key)]=t
                 if export is None or export>=0:self.mismatch.pop(('import',key),None)
                 self.offset[key]=offset
-                work_target=base+(offset if winter else -offset)
             else:
                 self.offset.pop(key,None)
-            work_demand=working and (any(self.val(e)!='off' for e in available) or
+            group_demand=not indoor and working and (any(self.val(e)!='off' for e in available) or
                 (avg is not None and (avg<=base-o.get('delta',.5) if winter else avg>=base+o.get('delta',.5))))
             # Every unit uses the group's shared standby threshold but its
             # own measured temperature and running state. One cold Ariabox
@@ -728,10 +768,15 @@ class Engine:
             starts=[]
             for e in available:
                 st=self.state(e)
+                if st is None or st.state in ('unknown','unavailable'):
+                    continue
                 running=st.state!='off'
                 protection=e in standby
                 advance=e in due
-                if temps[e] is None and not hard_block and (working or protection or maintenance_detail[e]['attivo']):
+                mode=plans[e]['modalita_richiesta']
+                work_demand=(working and e in in_demand) if indoor else group_demand
+                if (temps[e] is None or mode is None) and not hard_block and (
+                        working or e in standby_window):
                     maintenance_detail[e]['fase']='non_gestito'
                     continue
                 # Hysteresis is per climate: start <= (hold-h); keep running
@@ -747,13 +792,16 @@ class Engine:
                 if protection and want:
                     maintenance_detail[e]['fase']='mantenimento'
                 can_start=want and not running and t-self.unit_off[e]>=o.get('min_off',600)
+                if mode not in ('heat','cool'):
+                    continue
                 lock=(working or advance) and o.get('lock',True)
                 if not (running or can_start or (working and lock)):
                     continue
                 a=st.attributes
                 if mode not in a.get('hvac_modes',[]):
                     continue
-                target=16 if protection else work_target
+                target=16 if protection else plans[e]['temperatura_obiettivo']+(
+                    offset if mode=='heat' else -offset)
                 value=max(16,float(a.get('min_temp',17)),min(float(a.get('max_temp',30)),target))
                 actual=a.get('temperature')
                 # Transition away from the reduced target even with setpoint lock off.
@@ -774,9 +822,9 @@ class Engine:
                 if protection:self.standby_targets.add(e)
                 else:self.standby_targets.discard(e)
                 if can_start:
-                    starts.append(e)
+                    starts.append((e,mode,protection))
             delay=g.get('start_gap',0)
-            for e in starts:
+            for e,mode,protection in starts:
                 if delay and key in self.last_start:
                     wait=delay-(time.monotonic()-self.last_start[key])
                     if wait>0:
@@ -790,6 +838,10 @@ class Engine:
                         or (block and self.val(block)!='off')
                         or self.val(g['calendar'])!=calendar or now_closed!=closed):
                     continue
+                if indoor:
+                    current=self.temperature(e)
+                    if indoor_mode(current,low,high)!=mode or (protection and current>hold-h):
+                        continue
                 if await self.call(e,'set_hvac_mode',hvac_mode=mode):
                     self.last_start[key]=time.monotonic()
                 else:

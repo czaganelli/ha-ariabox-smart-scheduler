@@ -50,20 +50,32 @@ class AriaboxSchedulerCard extends HTMLElement {
   const flag=(message,bad=false)=>'<div class="'+(bad?'issue':'info')+'">'+esc(message)+'</div>';
   let all; const root=states[this.config.entity]||(all??=Object.values(states)).find(s=>/^sensor\.ariabox_scheduler_.*_riepilogo$/.test(s.entity_id));
   const a=root?.attributes||{},groups=a.gruppi||{},mini=this.config.layout==='mini',extended=this.config.layout==='extended';
+  const indoor=a.stagione==='auto';
+  const demandNames={heat:'Caldo',cool:'Freddo',off:'Zona neutra'};
   const manualState=root?states[root.entity_id.replace(/_riepilogo$/,'_manuale')]:null;
   const overrides=manualState?.attributes?.forzature||{},maintenance=a.mantenimento_dettaglio||{};
   const units=[...new Set(Object.values(groups).flatMap(g=>g.units||[]))];
   const running=u=>!!states[u]&&!['off','unknown','unavailable'].includes(states[u].state);
-  const energy=(u,k)=>{
-   const suffix=u.split('.')[1];
-   const id=this.config.entities?.[u]?.[k]||'sensor.'+(k==='power'?'consumo_istantaneo_':'consumo_')+suffix;
-   const s=states[id];
-   return s&&numeric(s.state)?Number(s.state)*(s.attributes.unit_of_measurement==='W'?.001:1):null;
+  const meter=(u,k)=>{
+   const suffix=u.split('.')[1],power=k==='power';
+   const defaults=power?['consumo_istantaneo_'+suffix,'potenza_'+suffix,'modbus_'+suffix+'_potenza']:
+                         ['consumo_'+suffix,'modbus_'+suffix+'_energia'];
+   const candidates=defaults.map(name=>'sensor.'+name);
+   const id=this.config.entities?.[u]?.[k]||candidates.find(id=>states[id])||candidates[0];
+   const s=states[id],unit=s?.attributes?.unit_of_measurement?.trim()||'';
+   const error=!s?'assente':!numeric(s.state)||!String(s.state).trim()?'lettura non disponibile':
+      unit&&!(power?['W','kW']:['Wh','kWh']).includes(unit)?'unità inattesa ('+unit+')':null;
+   const value=error?null:Number(s.state)/(['W','Wh'].includes(unit)?1000:1);
+   return {id,value,error};
   };
-  const sum=k=>{
-   const values=units.map(u=>energy(u,k));
-   return values.length&&values.every(v=>v!==null)?
-     num(values.reduce((acc,b)=>acc+b,0),k==='power'?2:0)+(k==='power'?' kW':' kWh'):'—';
+  const meters=new Map(units.map(u=>[u,{power:meter(u,'power'),energy:meter(u,'energy')}]));
+  const total=k=>{
+   const values=units.map(u=>meters.get(u)[k].value).filter(v=>v!==null);
+   const partial=values.length<units.length,power=k==='power';
+   const label=power?'Potenza':partial?'Energia':'Energia totale';
+   const value=values.length?num(values.reduce((acc,b)=>acc+b,0),power?2:0)+(power?' kW':' kWh'):'—';
+   const note=partial?' · '+(values.length?'parziale ':'')+values.length+'/'+units.length:'';
+   return show(label,value+note);
   };
   const diagnostics=key=>(all??=Object.values(states)).find(s=>s.entity_id.startsWith('sensor.ariabox_scheduler_')&&
    s.entity_id.endsWith('_diagnostica')&&(s.attributes.gruppo===key||s.attributes.friendly_name==='Ariabox '+key+' diagnostica'));
@@ -82,12 +94,12 @@ class AriaboxSchedulerCard extends HTMLElement {
    body+='<p>Riepilogo Scheduler non trovato. Controllare che l’integrazione sia configurata e che abbia eseguito il primo ciclo.</p>';
   }else{
    body+='<div class="grid">'+
-      show('Stagione',a.stagione==='heat'?'Inverno':a.stagione==='cool'?'Estate':'—')+
+      show('Stagione',indoor?'Auto · temperatura interna':a.stagione==='heat'?'Inverno':a.stagione==='cool'?'Estate':'—')+
       show('Esterna',num(a.temperatura_esterna)+' °C')+
       show('UTA ON',units.filter(running).length+' / '+units.length)+
       show('Forzature manuali',Object.keys(overrides).length)+
-      show('Potenza',sum('power'))+
-      (mini?'':show('Energia totale',sum('energy'))+show('Surplus FV',num(a.surplus_kw)+' kW'))+
+      total('power')+
+      (mini?'':total('energy')+show('Surplus FV',num(a.surplus_kw)+' kW'))+
       '</div>';
    body+=flag(a.blocco?'Blocco energetico attivo':a.chiusura?'Chiusura o festività attiva':'Nessuna chiusura attiva ora',!!a.blocco);
    if(a.monitoraggio_generale)body+=flag('Scheduler in Solo monitoraggio: nessun comando automatico alle macchine.',true);
@@ -119,10 +131,11 @@ class AriaboxSchedulerCard extends HTMLElement {
     const why=allManual?'Tutte le unità sono in modalità manuale':d.motivo_anticipo;
     const duration=numeric(estimate)?num(estimate,Number(estimate)>0&&Number(estimate)<1?1:0)+' min':'—';
     const rate=numeric(d.velocita_appresa_ora)?num(d.velocita_appresa_ora,2)+' °C/h':'—';
-    const rateLabel=a.stagione==='cool'?'Raffrescamento appreso':'Riscaldamento stimato';
+    const rateLabel=item=>(item?.modalita_richiesta??a.stagione)==='cool'?'Raffrescamento appreso':'Riscaldamento stimato';
+    const target=indoor?num(d.soglia_inverno)+'–'+num(d.soglia_estate)+' °C':num(d.temperatura_obiettivo)+' °C';
     const forecast=allManual||a.chiusura||a.blocco?null:d.prossima_accensione;
     const nextShift=allManual?null:d.prossimo_turno;
-    const winter=a.stagione==='heat'&&numeric(d.riscaldamenti_validi);
+    const winter=(d.modalita_richiesta??a.stagione)==='heat'&&numeric(d.riscaldamenti_validi);
     const startTemp=d.dispersione_applicata&&numeric(d.temperatura_avvio_stimata)?num(d.temperatura_avvio_stimata)+' °C':'—';
     const heatDetails=winter?
        show('Riscaldamenti validi',d.riscaldamenti_validi)+
@@ -137,7 +150,7 @@ class AriaboxSchedulerCard extends HTMLElement {
        show('Stato calendario',calState)+
        show('Ultimo aggiornamento',date(dg?.last_updated))+
        show('Temperatura minima/massima',range)+
-       show('Setpoint lavoro',num(d.temperatura_obiettivo)+' °C')+
+       show(indoor?'Soglie inverno / estate':'Setpoint lavoro',target)+
        show('Mantenimento Stby',g.vacation_protection?'Abilitato':'Disabilitato')+
        show('Soglia mantenimento',num(g.vacation_temp??10)+' °C')+
        show('Isteresi mantenimento','± '+num(g.vacation_hysteresis??1)+' °C')+
@@ -178,19 +191,23 @@ class AriaboxSchedulerCard extends HTMLElement {
      const label=p.friendly_name||entity;
      const item=plans?.[entity];
      const phase=phaseText(entity,m?.fase||item?.fase,override);
+     const neutral=indoor&&item?.modalita_richiesta==='off';
+     const demand=indoor&&item&&!override?demandNames[item.modalita_richiesta]:null;
+     const choice=demand?'<small>'+num(item.temperatura)+' °C · '+demand+'</small>':
+       indoor&&item&&!override?'<small>'+esc(item.motivo_anticipo)+'</small>':'';
      const prestart=!override&&!a.blocco&&!a.chiusura&&root.state!=='disattivato'&&numeric(item?.anticipo_minuti);
      const lead=prestart?num(item.anticipo_minuti,0)+' min':'—';
      const when=prestart?date(item.prossima_accensione):'—';
      if(item){
-      schedule+='<div class="plan"><div class="row"><b>'+esc(label)+'</b><b>'+esc(phase)+'</b></div>'+
-        '<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+
+      schedule+='<div class="plan"><div class="row"><b>'+esc(label)+'</b><b>'+esc(phase)+'</b></div>'+choice+
+        (indoor&&(!demand||neutral)?'':'<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+
         (prestart&&!item.anticipo_in_corso&&item.fonte_riscaldamento?' · '+
-         (Number(item.anticipo_minuti)>0?esc(item.fonte_riscaldamento):esc(item.motivo_anticipo)):'')+'</small></div>';
+         (Number(item.anticipo_minuti)>0?esc(item.fonte_riscaldamento):esc(item.motivo_anticipo)):'')+'</small>')+'</div>';
      }
      if(!open)continue;
-     const unitPlan=item?'<small>Anticipo: '+lead+' · '+when+'</small>'+
+     const unitPlan=indoor&&(!demand||neutral)?'':item?'<small>Anticipo: '+lead+' · '+when+'</small>'+
       '<small>'+esc(override?'Forzatura manuale':item.motivo_anticipo)+'</small>'+
-      '<small>'+rateLabel+': '+(numeric(item.velocita_appresa_ora)?num(item.velocita_appresa_ora,2)+' °C/h':'—')+
+      '<small>'+rateLabel(item)+': '+(numeric(item.velocita_appresa_ora)?num(item.velocita_appresa_ora,2)+' °C/h':'—')+
       ' · Campioni: '+num(item.campioni,0)+'</small>'+
       (numeric(item.riscaldamenti_validi)?'<small>Salite valide: '+num(item.riscaldamenti_validi,0)+
        ' · Pause valide: '+num(item.raffreddamenti_validi,0)+'</small>':'')+
@@ -198,12 +215,13 @@ class AriaboxSchedulerCard extends HTMLElement {
       (item.dispersione_applicata&&numeric(item.temperatura_avvio_stimata)?'<small>Temperatura stimata alla partenza: '+
        num(item.temperatura_avvio_stimata)+' °C</small>':''):'';
      const minTemp=Math.max(16,Number(p.min_temp??17));
-     const power=energy(entity,'power'),totalEnergy=energy(entity,'energy');
-     unitDetails+='<div class="unit"><div class="row"><button class="unit-link" data-entity="'+esc(entity)+'">'+esc(label)+'</button><b class="'+(running(entity)?'on':'')+'">'+esc(item?phase:state)+'</b></div>'+unitPlan+
+     const {power,energy}=meters.get(entity);
+     const reading=(m,digits,unit)=>m.error?'— ('+esc(m.id)+' · '+esc(m.error)+')':num(m.value,digits)+unit;
+     unitDetails+='<div class="unit"><div class="row"><button class="unit-link" data-entity="'+esc(entity)+'">'+esc(label)+'</button><b class="'+(running(entity)?'on':'')+'">'+esc(item?phase:state)+'</b></div>'+choice+unitPlan+
        '<small>'+esc(entity)+'</small>'+
        '<small>Ambiente: '+num(p.current_temperature)+' °C · Setpoint: '+num(p.temperature)+' °C · Minimo operativo: '+(numeric(minTemp)?num(minTemp)+' °C':'—')+'</small>'+
        '<small>Azione HVAC: '+esc(p.hvac_action||'—')+' · Ventola: '+esc(p.fan_mode||'—')+'</small>'+
-       '<small>Potenza: '+(power===null?'—':num(power,2)+' kW')+' · Energia: '+(totalEnergy===null?'—':num(totalEnergy,0)+' kWh')+'</small>'+
+       '<small>Potenza: '+reading(power,2,' kW')+' · Energia: '+reading(energy,0,' kWh')+'</small>'+
        '<small>Ultima variazione: '+date(st?.last_updated)+'</small>'+
        '<small>Stby: '+esc(m?m.attivo?'attivo':m.motivo:'nessun dato diagnostico')+
        (override?' · Forzatura fino a '+esc(override.expires_at?date(override.expires_at):'termine manuale'):'')+'</small></div>';
@@ -211,14 +229,15 @@ class AriaboxSchedulerCard extends HTMLElement {
     const groupSummary='<section class="group"><button data-group="'+esc(key)+'"><span class="row"><b>'+esc(key)+
        (g.enabled===false?' · DISABILITATO':(a.monitoraggio_generale||g.monitor_only===true)?' · SOLO MONITORAGGIO':'')+
        '</b><span class="'+(on?'on':'')+'">'+on+'/'+us.length+' ON '+(open?'▾':'▸')+'</span></span></button>'+
-       '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+num(d.temperatura_obiettivo)+' °C</b>'+
+       '<div class="row"><b>'+num(d.temperatura_media)+' °C / '+target+'</b>'+
        (multi?'<small>Anticipi individuali</small>':'<small>Anticipo stimato: '+duration+'</small>')+'</div>'+
        '<small>Prossimo turno: '+date(nextShift)+'</small>'+
        (d.errore_calendario?'<small class="warn">'+esc(d.errore_calendario)+'</small>':'')+
        (plans&&!multi&&us.length?'<b>'+esc(phaseText(us[0],maintenance[us[0]]?.fase||plans[us[0]]?.fase,overrides[us[0]]))+'</b>':'')+
-       (multi?schedule:'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
+       (!multi&&indoor?'<small>'+esc(demandNames[d.modalita_richiesta]||why||'—')+'</small>':'')+
+       (multi?schedule:indoor&&!['heat','cool'].includes(d.modalita_richiesta)?'':'<small>'+(winter&&ds==='anticipo'?'Inizio anticipo: ':'Accensione prevista: ')+date(forecast)+'</small>'+
        (winter&&d.dispersione_applicata&&forecast&&ds!=='anticipo'?'<small>Temperatura stimata alla partenza: '+startTemp+'</small>':'')+
-       '<small>'+rateLabel+': '+rate+(d.fonte_riscaldamento&&forecast&&Number(estimate)>0&&!d.anticipo_in_corso?' · '+esc(d.fonte_riscaldamento):'')+'</small>'+
+       '<small>'+rateLabel(d)+': '+rate+(d.fonte_riscaldamento&&forecast&&Number(estimate)>0&&!d.anticipo_in_corso?' · '+esc(d.fonte_riscaldamento):'')+'</small>'+
        (why&&(!numeric(estimate)||Number(estimate)===0)?'<small>'+esc(why)+'</small>':''))+
        (stbyActive.length?'<small class="on">Stby attivo su '+stbyActive.length+' UTA</small>':'')+
        (reasons.length?'<small class="warn">'+reasons.length+(reasons.length===1?' segnalazione':' segnalazioni')+' · espandi il gruppo per i dettagli</small>':'');
@@ -226,15 +245,15 @@ class AriaboxSchedulerCard extends HTMLElement {
      let notes=reasons.map(x=>flag(x,true)).join('');
      if(!reasons.length)notes=flag('Nessuna anomalia evidente nei dati disponibili.');
      if(!d.prossimo_turno&&!d.errore_calendario)notes+=flag('Nessun turno utile nei prossimi 14 giorni. Controllare i calendari di lavoro, festività e chiusure.');
-     if(a.stagione==='heat'&&d.anticipo_automatico!==false){
-      const models=plans?Object.values(plans):[d];
+     const models=(plans?Object.values(plans):[d]).filter(p=>indoor?p.modalita_richiesta==='heat':a.stagione==='heat');
+     if(models.length&&d.anticipo_automatico!==false){
       if(models.some(p=>!numeric(p.velocita_appresa_ora)))notes+=flag('Dove manca una velocità affidabile, in caso di bisogno si usa la riserva. Servono tre salite valide per ciascuna Ariabox.');
       if(!numeric(a.temperatura_esterna))notes+=flag('Temperatura esterna assente. La stima usa la temperatura interna attuale.');
       else if(models.some(p=>!numeric(p.dispersione_appresa_ora)))notes+=flag('Per stimare la dispersione servono tre pause valide per ciascuna Ariabox, di almeno un’ora con dati esterni.');
       else if(models.some(p=>p.dispersione_applicata))notes+=flag('La stima usa la temperatura esterna attuale e si aggiorna durante la pausa.');
       else if(ds==='lavoro'&&d.prossimo_turno&&models.some(p=>!numeric(p.pausa_prevista_minuti)))notes+=flag('Fine del turno in corso non disponibile. La stima usa la temperatura interna attuale.');
      }
-     if(!winter&&numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
+     if((d.modalita_richiesta??a.stagione)==='cool'&&numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
      if(a.chiusura)notes+=flag('Chiusura attiva: il mantenimento invernale può intervenire alla soglia configurata.',false);
      body+=groupSummary+'<div class="details">'+
        '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+
