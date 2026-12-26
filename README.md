@@ -1,6 +1,6 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.1**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.2**.
 
 ## Estate e inverno in base alla temperatura interna
 
@@ -467,3 +467,7 @@ Le nuove funzionalità vengono provate dall'utente su più impianti Home Assista
 
 ## Obiettivo del progetto
 Sviluppare una soluzione riutilizzabile su impianti differenti, evitando configurazioni specifiche di un singolo sito. Privilegiare entità standard Home Assistant, parametri configurabili, compatibilità retroattiva e diagnostica. L'estensione a nuovi modelli e profili generici è un obiettivo di sviluppo, non una garanzia di compatibilità con qualsiasi dispositivo.
+
+## Previsione durante le chiusure
+
+La card mostra «Prevista (stima)» per ogni unità quando è disponibile un prossimo turno valido, anche durante una chiusura. La stima non autorizza l'accensione: restano attivi i blocchi e i limiti di calendario. L'orario può cambiare con le temperature e l'apprendimento. Se mancano dati o il calcolo è disabilitato, la previsione può non essere disponibile.
