@@ -422,7 +422,7 @@ class Engine:
         return min(limit,total),source+(' (limite massimo)' if total>limit else '')
 
     def unit_forecast(self, entity, temp, now, next_start, active, idle, mode, base,
-                      outdoor, options, floor, skip, group_key, monitor, boundary=None):
+                      outdoor, options, floor, skip, group_key, monitor, boundary=None, preview=False):
         """One forecast and start decision per entity, isolated from the group mean."""
         winter=mode=='heat'
         attrs={'temperatura':temp,'campioni':len(self.unit_history.get(entity,[]))}
@@ -482,7 +482,7 @@ class Engine:
                         _,_,start_temp,_=plan_winter(model,anchor,base,outdoor,
                             {**options,'max_advance':window},idle,floor)
                         attrs['temperatura_avvio_stimata']=round(start_temp,2)
-            if not active:
+            if not active and not preview:
                 token=(group_key,mode,next_start.timestamp(),monitor)
                 previous=self.preheat.get(entity)
                 latched=(previous is not None and previous[0]==token and
@@ -496,7 +496,7 @@ class Engine:
                     reason='Anticipo simulato' if monitor else 'Anticipo in corso'
                     advance=True
                     attrs['temperatura_avvio_stimata']=None
-        if not advance:
+        if not advance and not preview:
             self.preheat.pop(entity,None)
         predicted=None
         if next_start and minutes is not None:
@@ -712,6 +712,14 @@ class Engine:
                 plan=self.unit_forecast(e,temp,now,next_start,active,idle,mode,
                                         target,outdoor,options,floor,skip,key,monitor,boundary)
                 plan.update(modalita_richiesta=mode,temperatura_obiettivo=target)
+                # Closure blocks commands, not estimates for the next allowed shift.
+                if closed and next_start and adaptive and not hard_block and not calendar_error:
+                    preview=self.unit_forecast(e,temp,now,next_start,False,idle,mode,
+                                               target,outdoor,options,floor,None,key,monitor,
+                                               boundary,preview=True)
+                    plan['anteprima_prossima_accensione']=preview.get('prossima_accensione')
+                    plan['anteprima_anticipo_minuti']=preview.get('anticipo_minuti')
+                    plan['anteprima_motivo']=preview.get('motivo_anticipo')
                 plans[e]=plan
                 detail=maintenance_detail[e]
                 detail['modalita_richiesta']=mode
