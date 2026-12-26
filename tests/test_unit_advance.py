@@ -720,3 +720,20 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
             await self.engine.manual_start(A,60,20,from_standby=True)
         self.assertEqual(self.calls,[(A,20)])
         self.assertFalse(self.engine.manual)
+
+    async def test_future_forecast_visible_during_closure_without_start(self):
+        self.calendar_fixture({
+            CAL:[{'start':'2026-12-24T07:30:00','end':'2026-12-24T16:00:00'}],
+            'calendar.ferie':[{'start':'2026-12-22','end':'2026-12-24'}]})
+        self.states.async_set('calendar.ferie','on',{})
+        plans=await self.tick()
+        self.assertIsNone(plans[A]['prossima_accensione'])
+        self.assertIsNotNone(plans[A]['anteprima_prossima_accensione'])
+        self.assertEqual(plans[A]['anteprima_anticipo_minuti'],120)
+        self.assertEqual(plans[A]['anteprima_prossima_accensione'],'2026-12-24T05:30:00+01:00')
+        self.assertFalse(self.calls)
+        self.assertFalse(self.engine.preheat)
+        self.states.async_set('sensor.lock','on',{})
+        plans=await self.tick()
+        self.assertNotIn('anteprima_prossima_accensione',plans[A])
+        self.assertFalse(self.calls)
