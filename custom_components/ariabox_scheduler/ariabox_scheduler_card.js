@@ -195,12 +195,13 @@ class AriaboxSchedulerCard extends HTMLElement {
      const demand=indoor&&item&&!override?demandNames[item.modalita_richiesta]:null;
      const choice=demand?'<small>'+num(item.temperatura)+' °C · '+demand+'</small>':
        indoor&&item&&!override?'<small>'+esc(item.motivo_anticipo)+'</small>':'';
-     const prestart=!override&&!a.blocco&&!a.chiusura&&root.state!=='disattivato'&&numeric(item?.anticipo_minuti);
-     const lead=prestart?num(item.anticipo_minuti,0)+' min':'—';
-     const when=prestart?date(item.prossima_accensione):'—';
+     const preview=!!item?.anteprima_prossima_accensione;
+      const prestart=!override&&!a.blocco&&root.state!=='disattivato'&&(preview||(!a.chiusura&&numeric(item?.anticipo_minuti)));
+     const lead=prestart?num(preview?item.anteprima_anticipo_minuti:item.anticipo_minuti,0)+' min':'—';
+     const when=prestart?date(preview?item.anteprima_prossima_accensione:item.prossima_accensione):'—';
      if(item){
       schedule+='<div class="plan"><div class="row"><b>'+esc(label)+'</b><b>'+esc(phase)+'</b></div>'+choice+
-        (indoor&&(!demand||neutral)?'':'<small>'+(item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+
+        (indoor&&(!demand||neutral)?'':'<small>'+(preview?'Prevista (stima)':item.anticipo_in_corso?'Inizio anticipo':'Prevista')+': '+when+' · '+lead+
         (prestart&&!item.anticipo_in_corso&&item.fonte_riscaldamento?' · '+
          (Number(item.anticipo_minuti)>0?esc(item.fonte_riscaldamento):esc(item.motivo_anticipo)):'')+'</small>')+'</div>';
      }
