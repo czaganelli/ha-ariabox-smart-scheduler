@@ -2,6 +2,11 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.2
+
+- Mostra la previsione individuale del prossimo turno anche durante ferie e chiusure, come stima separata dai comandi effettivi. Restano validi i limiti delle chiusure e i blocchi.
+- Nessuna accensione viene comandata dalla sola anteprima.
+
 ## 0.4.1 — 2026-12-24
 
 - Con **Ariabox Card 1.3.3** puoi usare **Man. → Accendi** per la sola macchina in Stby anche durante una chiusura o festività attiva. Le altre macchine seguono la programmazione.
