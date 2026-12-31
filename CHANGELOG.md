@@ -6,6 +6,7 @@
 - Corretta la verifica della pausa OFF: viene riconosciuta solo se sono disponibili almeno 60 minuti di OFF; una pausa breve o incompleta non può autorizzare una salita.
 - Mantenuti invariati il requisito delle due letture consecutive, il margine iniziale di 0,5 °C, la durata minima di salita, le tre salite valide e i dati storici.
 - Aggiornati i test automatici per simulare pause OFF complete e distinguere correttamente i cicli di riscaldamento da quelli di dispersione.
+- Verificati anche i casi con una sola lettura al setpoint e con letture al setpoint non consecutive.
 - Nessuna modifica ai comandi HVAC o alle impostazioni salvate.
 
 
