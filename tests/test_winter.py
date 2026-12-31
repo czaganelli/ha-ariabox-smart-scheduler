@@ -79,7 +79,7 @@ class WinterTests(unittest.TestCase):
 
     def test_complete_learning_takes_precedence_over_partial(self):
         complete = self.step
-        partial = series([18]*12+[19, 19, 19])
+        partial = series([17]*12+[18, 18, 18])
         model = learn(combine(complete, complete, complete, partial),
                       self.now, 19, 5, 10)
         self.assertEqual(model.warmups, 3)
