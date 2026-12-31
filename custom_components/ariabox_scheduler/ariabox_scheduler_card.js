@@ -212,6 +212,12 @@ class AriaboxSchedulerCard extends HTMLElement {
       ' · Campioni: '+num(item.campioni,0)+'</small>'+
       (numeric(item.riscaldamenti_validi)?'<small>Salite valide: '+num(item.riscaldamenti_validi,0)+
        ' · Pause valide: '+num(item.raffreddamenti_validi,0)+'</small>':'')+
+      (numeric(item.riscaldamenti_esaminati)?'<small>Salite analizzate: '+num(item.riscaldamenti_esaminati,0)+
+       ' · Scartate: '+num(item.riscaldamenti_scartati,0)+'</small>':'')+
+      (item.motivi_scarto_riscaldamento&&Object.keys(item.motivi_scarto_riscaldamento).length?
+       '<small>Motivi di scarto: '+esc(Object.entries(item.motivi_scarto_riscaldamento).map(([reason,count])=>reason+' ('+count+')').join(' · '))+'</small>':'')+
+      (Array.isArray(item.ultime_salita_scartate)&&item.ultime_salita_scartate.length?
+       '<small>Ultimi scarti: '+esc(item.ultime_salita_scartate.map(x=>date(new Date(Number(x.timestamp)*1000).toISOString())+' — '+x.motivo).join(' · '))+'</small>':'')+
       winterInfo(item)+
       (item.dispersione_applicata&&numeric(item.temperatura_avvio_stimata)?'<small>Temperatura stimata alla partenza: '+
        num(item.temperatura_avvio_stimata)+' °C</small>':''):'';
