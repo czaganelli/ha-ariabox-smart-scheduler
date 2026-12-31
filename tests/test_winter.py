@@ -17,7 +17,9 @@ def combine(*runs):
     rows = []
     for i, run in enumerate(runs):
         if run[0][2]=='heat':
-            rows.append([i*86400-300, run[0][1], 'off', run[0][3]])
+            # Model a complete one-hour OFF pause before each warmup.
+            rows.extend([[i*86400-3900+j*300, run[0][1], 'off', run[0][3]]
+                         for j in range(13)])
         rows.extend([[i*86400+t, *rest] for t, *rest in run])
     return rows
 
@@ -63,6 +65,28 @@ class WinterTests(unittest.TestCase):
         self.assertEqual(isolated.warmups, 0)
         self.assertEqual(isolated.warmups_rejected.get(
             'Nessuna pausa OFF riconosciuta prima della salita'), 1)
+
+    def test_short_off_pause_is_not_a_valid_warmup_start(self):
+        rows = [[0, 18, 'off', 5], [300, 18, 'off', 5]]
+        rows += [[600+i*300, value, 'heat', 5]
+                 for i, value in enumerate([18]*12+[19, 19, 19])]
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.warmups, 0)
+        self.assertEqual(model.warmups_rejected.get(
+            'Nessuna pausa OFF riconosciuta prima della salita'), 1)
+
+    def test_setpoint_rejection_diagnostics_are_granular(self):
+        cases = [
+            ([18]*15, 'Setpoint mai raggiunto'),
+            ([18]*12+[19, 18, 18], 'Setpoint raggiunto in una sola lettura'),
+            ([18]*14+[19], 'Setpoint raggiunto nell’ultima lettura: conferma successiva assente'),
+            ([18]*12+[19, 18, 19], 'Setpoint raggiunto, ma mai in due letture consecutive'),
+        ]
+        for values, expected in cases:
+            with self.subTest(reason=expected):
+                model = learn(combine(self.step, series(values), self.step),
+                              self.now, 19, 5, 10)
+                self.assertEqual(model.warmups_rejected.get(expected), 1)
 
     def test_cooling_from_off_periods_only(self):
         off = series([5+14*math.exp(-0.02*i/12) for i in range(25)], 'off')
