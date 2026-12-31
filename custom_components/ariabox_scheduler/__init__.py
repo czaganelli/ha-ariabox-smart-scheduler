@@ -684,6 +684,7 @@ class Engine:
             monitor=o.get('monitor_only',True) or g.get('monitor_only',False)
             calendar=self.val(g['calendar'])
             active=group_enabled and calendar=='on' and not closed
+            working=active and not hard_block
             adaptive=group_enabled and o.get('adaptive',True) and g.get('adaptive',True)
             next_start=boundary=calendar_error=None
             skipped=0
@@ -737,7 +738,6 @@ class Engine:
                     detail.update(attivo=False,motivo=plan['motivo_anticipo'] if mode is None
                                   else 'zona neutra' if mode=='off' else 'richiesta di raffrescamento')
             due={e for e,p in plans.items() if p['anticipo_in_corso']}
-            working=active and not hard_block
             for entity,item in plans.items():
                 detail=maintenance_detail[entity]
                 if entity in self.manual:
