@@ -101,7 +101,7 @@ class AriaboxSchedulerCard extends HTMLElement {
       total('power')+
       (mini?'':total('energy')+show('Surplus FV',num(a.surplus_kw)+' kW'))+
       '</div>';
-   body+=flag(a.blocco?'Blocco energetico attivo':a.chiusura?'Chiusura o festività attiva':'Nessuna chiusura attiva ora',!!a.blocco);
+   if(a.blocco)body+=flag('Blocco energetico attivo',true);
    if(a.monitoraggio_generale)body+=flag('Scheduler in Solo monitoraggio: nessun comando automatico alle macchine.',true);
    for(const [key,g] of Object.entries(groups)){
     const dg=diagnostics(key),d=dg?.attributes||{},ds=dg?.state||'non disponibile';
@@ -255,7 +255,7 @@ class AriaboxSchedulerCard extends HTMLElement {
       else if(ds==='lavoro'&&d.prossimo_turno&&models.some(p=>!numeric(p.pausa_prevista_minuti)))notes+=flag('Fine del turno in corso non disponibile. La stima usa la temperatura interna attuale.');
      }
      if((d.modalita_richiesta??a.stagione)==='cool'&&numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
-     if(a.chiusura)notes+=flag('Chiusura attiva: il mantenimento invernale può intervenire alla soglia configurata.',false);
+
      body+=groupSummary+'<div class="details">'+
        '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+
        '<div class="subtitle">Indicazioni e controlli</div><div class="notes">'+notes+'</div>'+
