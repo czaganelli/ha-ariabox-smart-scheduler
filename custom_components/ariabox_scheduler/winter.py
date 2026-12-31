@@ -140,8 +140,7 @@ def observations(samples, now, target, days):
                 # may stay flat for hours before advancing by one whole degree.
                 peak = max(range(len(run)), key=lambda i: run[i][1])
                 peak_value = run[peak][1]
-                peak_confirmed = (peak > 0 and peak < len(run)-1
-                                  and run[peak-1][1] == peak_value
+                peak_confirmed = (peak < len(run)-1
                                   and run[peak+1][1] == peak_value)
                 partial_minutes = (run[peak][0]-start)/60
                 if (peak_value-first >= 0.5 and partial_minutes >= 30
