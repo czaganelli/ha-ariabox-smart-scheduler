@@ -66,7 +66,7 @@ class WinterTests(unittest.TestCase):
         self.assertEqual(detail['target_readings'], 0)
         self.assertEqual(detail['consecutive_target_pairs'], 0)
         self.assertEqual(detail['off_duration_minutes'], 60)
-        self.assertEqual(detail['off_to_heat_minutes'], 0)
+        self.assertEqual(detail['off_to_heat_minutes'], 5)
 
         # A heat run without a preceding OFF segment is explicitly explained.
         isolated = learn(self.step, self.now, 19, 5, 10)
