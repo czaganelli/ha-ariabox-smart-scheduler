@@ -708,6 +708,10 @@ class Engine:
             for e in g['units']:
                 temp=temps.get(e)
                 mode=indoor_mode(temp,low,high) if indoor else season
+                # During a working shift keep the thermostat enabled in the neutral band.
+                # The unit, not the scheduler, regulates its compressor at the setpoint.
+                if working and indoor and mode=='off':
+                    mode='heat' if winter else 'cool'
                 target={'heat':low,'cool':high}.get(mode)
                 plan=self.unit_forecast(e,temp,now,next_start,active,idle,mode,
                                         target,outdoor,options,floor,skip,key,monitor,boundary)
@@ -886,7 +890,9 @@ class Engine:
                     continue
                 if indoor:
                     current=self.temperature(e)
-                    if indoor_mode(current,low,high)!=mode or (protection and current>hold-h):
+                    current_mode=indoor_mode(current,low,high)
+                    neutral_work=working and current_mode=='off' and mode==('heat' if winter else 'cool')
+                    if (current_mode!=mode and not neutral_work) or (protection and current>hold-h):
                         continue
                 if await self.call(e,'set_hvac_mode',hvac_mode=mode):
                     self.last_start[key]=time.monotonic()
