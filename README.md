@@ -1,10 +1,10 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.6**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.7**.
 
-## Copia diagnostica dalla card — 0.4.6
+## Selezione della diagnostica dalla card — 0.4.7
 
-Nei dettagli espansi di ogni gruppo è disponibile il pulsante **Copia diagnostica del gruppo**. Copia in testo semplice il riepilogo, le indicazioni, i dati di ogni Ariabox e le informazioni sull'apprendimento; il testo può essere incollato in una chat o in una segnalazione.
+Non serve un pulsante di copia: espandi il gruppo e seleziona direttamente con il mouse il testo della diagnostica, quindi copialo con **Ctrl+C** (o **Cmd+C** su Mac). Sono selezionabili il riepilogo, le indicazioni, i dati di ogni Ariabox e le informazioni sull'apprendimento.
 
 ## Diagnostica apprendimento riscaldamento — 0.4.4
 
