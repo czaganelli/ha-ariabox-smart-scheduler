@@ -74,6 +74,29 @@ class WinterTests(unittest.TestCase):
         self.assertEqual(isolated.warmups_rejected.get(
             'Nessuna pausa OFF riconosciuta prima della salita'), 1)
 
+    def test_brief_missing_sample_inside_heat_cycle_is_bridged(self):
+        rows = combine(self.step, self.step, self.step)
+        # One unavailable temperature sample during each warmup must not
+        # split a real heat cycle into two candidate warmups.
+        for row in rows:
+            if row[2] == 'heat' and row[0] % 86400 == 1500:
+                row[1] = None
+                row[2] = 'mixed'
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.warmups, 3)
+        self.assertEqual(model.warmups_examined, 3)
+        self.assertEqual(model.heat_per_hour, 1)
+
+    def test_long_missing_interval_is_not_bridged(self):
+        rows = combine(self.step, self.step, self.step)
+        for row in rows:
+            if row[2] == 'heat' and row[0] % 86400 in (1500, 1800, 2100):
+                row[1] = None
+                row[2] = 'mixed'
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertLess(model.warmups, 3)
+        self.assertIsNone(model.heat_per_hour)
+
     def test_short_off_pause_is_not_a_valid_warmup_start(self):
         rows = [[0, 18, 'off', 5], [300, 18, 'off', 5]]
         rows += [[600+i*300, value, 'heat', 5]
