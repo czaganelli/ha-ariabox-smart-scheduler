@@ -16,7 +16,7 @@ class ManualOverrideTests(unittest.TestCase):
         self.assertIn("await self.manual_store.async_load()",self.source)
         self.assertIn("await self.manual_store.async_save(self.manual)",self.source)
     def test_override_excludes_individual_climate_from_automatic_group(self):
-        self.assertIn("units=[unit for unit in g['units'] if unit not in self.manual]",self.source)
+        self.assertIn("units=[e for e in g['units'] if e not in self.manual]",self.source)
     def test_monitoring_and_safety_guard(self):
         self.assertIn("group.get('monitor_only',False)",self.source)
         self.assertIn("o.get('monitor_only',True)",self.source)
