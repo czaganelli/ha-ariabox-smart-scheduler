@@ -6,6 +6,7 @@
 - Corretta la verifica della pausa OFF: viene riconosciuta solo se sono disponibili almeno 60 minuti di OFF; una pausa breve o incompleta non può autorizzare una salita.
 - Mantenuti invariati il requisito delle due letture consecutive, il margine iniziale di 0,5 °C, la durata minima di salita, le tre salite valide e i dati storici.
 - Aggiornati i test automatici per simulare pause OFF complete e distinguere correttamente i cicli di riscaldamento da quelli di dispersione.
+- Corretti i fixture di test per distinguere lo storico completo di una macchina dallo storico parziale di una macchina in apprendimento.
 - Verificati anche i casi con una sola lettura al setpoint e con letture al setpoint non consecutive.
 - La diagnostica individuale di ogni Ariabox riporta, per gli ultimi cinque scarti, temperatura iniziale, setpoint, massima raggiunta, distanza dal setpoint, numero di letture al setpoint e coppie consecutive, durata della salita e durata/intervallo della pausa OFF precedente.
 - Le informazioni sono associate alla singola macchina e non vengono aggregate tra Ariabox differenti.
