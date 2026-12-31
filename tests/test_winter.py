@@ -18,7 +18,7 @@ def combine(*runs):
     for i, run in enumerate(runs):
         if run[0][2]=='heat':
             # Model a complete one-hour OFF pause before each warmup.
-            rows.extend([[i*86400-3900+j*300, run[0][1], 'off', run[0][3]]
+            rows.extend([[i*86400-3900+j*300, run[0][3], 'off', run[0][3]]
                          for j in range(13)])
         rows.extend([[i*86400+t, *rest] for t, *rest in run])
     return rows
@@ -57,7 +57,7 @@ class WinterTests(unittest.TestCase):
         self.assertEqual(model.warmups_examined, 3)
         self.assertEqual(sum(model.warmups_rejected.values()), 1)
         self.assertEqual(model.warmups_rejected.get(
-            'Setpoint non raggiunto in due letture consecutive'), 1)
+            'Setpoint mai raggiunto'), 1)
         self.assertEqual(len(model.rejected_recent), 1)
 
         # A heat run without a preceding OFF segment is explicitly explained.
