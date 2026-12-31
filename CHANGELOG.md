@@ -2,6 +2,14 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.4 — Diagnostica delle salite di riscaldamento
+
+- L'apprendimento individuale distingue le salite analizzate, valide e scartate per ogni Ariabox.
+- Per le salite scartate sono conteggiati i motivi: pausa OFF non riconosciuta, margine iniziale insufficiente, setpoint non confermato in due letture consecutive, salita inferiore a 15 minuti.
+- La card mostra i conteggi, i motivi aggregati e gli ultimi cinque casi scartati per singola macchina.
+- Nessuna modifica alle soglie di apprendimento (tre salite valide e tre pause valide), ai campioni persistenti, alle impostazioni o alla logica di comando HVAC.
+- Lo storico esistente viene riutilizzato: non viene cancellato né reimpostato.
+
 ## 0.4.3
 
 - Durante il turno di lavoro, nella fascia neutra della regolazione interna, mantiene la macchina abilitata nella modalità stagionale con il relativo setpoint. Il termostato locale gestisce il compressore.
