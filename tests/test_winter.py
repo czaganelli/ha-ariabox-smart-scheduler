@@ -53,6 +53,38 @@ class WinterTests(unittest.TestCase):
             self.assertIsNone(m.heat_per_hour)
         self.assertEqual(learn(self.step, self.now, 19, 5, 1).warmups, 0)
 
+    def test_partial_learning_accepts_slow_integer_sensor_rise(self):
+        # The Legacy sensor stays at 18 °C for an hour, then reports 19 °C.
+        partial = series([18]*12+[19, 19, 19])
+        model = learn(combine(partial, partial, partial), self.now, 20, 5, 10)
+        self.assertEqual(model.warmups, 0)
+        self.assertEqual(model.partial_warmups, 3)
+        self.assertAlmostEqual(model.partial_rate, 1.0)
+        self.assertAlmostEqual(model.heat_per_hour, 1.0)
+
+    def test_partial_learning_requires_three_independent_cycles(self):
+        partial = series([18]*12+[19, 19, 19])
+        for count in (1, 2):
+            model = learn(combine(*([partial]*count)), self.now, 20, 5, 10)
+            self.assertEqual(model.partial_warmups, count)
+            self.assertIsNone(model.heat_per_hour)
+
+    def test_partial_learning_ignores_flat_or_unconfirmed_rises(self):
+        flat = series([18]*20)
+        spike = series([18]*12+[19]+[18]*3)
+        for run in (flat, spike):
+            model = learn(combine(run, run, run), self.now, 20, 5, 10)
+            self.assertEqual(model.partial_warmups, 0)
+            self.assertIsNone(model.heat_per_hour)
+
+    def test_complete_learning_takes_precedence_over_partial(self):
+        complete = self.step
+        partial = series([18]*12+[19, 19, 19])
+        model = learn(combine(complete, complete, complete, partial),
+                      self.now, 19, 5, 10)
+        self.assertEqual(model.warmups, 3)
+        self.assertEqual(model.heat_per_hour, 1.0)
+
     def test_warmup_rejection_diagnostics(self):
         incomplete = series([18]*15)
         model = learn(combine(self.step, incomplete, self.step), self.now, 19, 5, 10)
