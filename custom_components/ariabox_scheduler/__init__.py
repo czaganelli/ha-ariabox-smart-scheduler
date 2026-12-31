@@ -440,7 +440,13 @@ class Engine:
             rate=model.heat_per_hour/60 if has_heat else None
             intervals=model.intervals
             attrs.update(riscaldamenti_validi=model.warmups,raffreddamenti_validi=model.cooldowns,
-                         dispersione_appresa_ora=model.loss_per_hour,pausa_prevista_minuti=round(idle,1) if idle is not None else None)
+                         riscaldamenti_esaminati=model.warmups_examined,
+                         riscaldamenti_scartati=sum(model.warmups_rejected.values()),
+                         motivi_scarto_riscaldamento=dict(model.warmups_rejected),
+                         ultime_salita_scartate=[{'timestamp':stamp,'motivo':reason}
+                                                  for stamp,reason in model.rejected_recent],
+                         dispersione_appresa_ora=model.loss_per_hour,
+                         pausa_prevista_minuti=round(idle,1) if idle is not None else None)
         elif mode=='cool':
             rate,intervals=self.learned_rate(entity,mode,outdoor,now)
         else:
