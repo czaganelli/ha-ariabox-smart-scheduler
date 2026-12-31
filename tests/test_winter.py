@@ -59,6 +59,14 @@ class WinterTests(unittest.TestCase):
         self.assertEqual(model.warmups_rejected.get(
             'Setpoint mai raggiunto'), 1)
         self.assertEqual(len(model.rejected_recent), 1)
+        detail = model.rejected_recent[0]
+        self.assertEqual(detail['initial_temperature'], 18)
+        self.assertEqual(detail['target_temperature'], 19)
+        self.assertEqual(detail['maximum_temperature'], 18)
+        self.assertEqual(detail['target_readings'], 0)
+        self.assertEqual(detail['consecutive_target_pairs'], 0)
+        self.assertEqual(detail['off_duration_minutes'], 60)
+        self.assertEqual(detail['off_to_heat_minutes'], 0)
 
         # A heat run without a preceding OFF segment is explicitly explained.
         isolated = learn(self.step, self.now, 19, 5, 10)
