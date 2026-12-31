@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.9 — Ricomposizione delle interruzioni brevi durante l’apprendimento
+
+- L’apprendimento invernale non interrompe più automaticamente una salita per un campione temporaneamente non disponibile o marcato `mixed`: il campione viene saltato e i dati successivi vengono ricongiunti solo se il distacco temporale resta entro 12 minuti.
+- Una modalità esplicita `defrost`, se fornita come stato, viene trattata come parte dello stesso ciclo termico.
+- Un passaggio esplicito a `off` continua invece a separare i cicli: le pause OFF reali restano necessarie per riconoscere una nuova accensione indipendente.
+- I gap superiori a 12 minuti non vengono ricostruiti; restano valide le verifiche di pausa OFF di almeno 60 minuti, margine iniziale di 0,5 °C, salita minima di 15 minuti, due letture consecutive al setpoint e almeno tre salite valide.
+- Aggiunti test per interruzioni brevi ricomposte e intervalli mancanti troppo lunghi.
+- Nessuna modifica ai comandi HVAC, alle impostazioni salvate o allo storico persistente.
+
 ## 0.4.8 — Diagnostica dettagliata dell’apprendimento
 
 - Suddivisi gli scarti per setpoint: mai raggiunto, raggiunto in una sola lettura, raggiunto solo nell’ultima lettura senza conferma successiva, oppure raggiunto senza due letture consecutive.
