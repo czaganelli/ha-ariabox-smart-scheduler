@@ -48,6 +48,22 @@ class WinterTests(unittest.TestCase):
             self.assertIsNone(m.heat_per_hour)
         self.assertEqual(learn(self.step, self.now, 19, 5, 1).warmups, 0)
 
+    def test_warmup_rejection_diagnostics(self):
+        incomplete = series([18]*15)
+        model = learn(combine(self.step, incomplete, self.step), self.now, 19, 5, 10)
+        self.assertEqual(model.warmups, 2)
+        self.assertEqual(model.warmups_examined, 3)
+        self.assertEqual(sum(model.warmups_rejected.values()), 1)
+        self.assertEqual(model.warmups_rejected.get(
+            'Setpoint non raggiunto in due letture consecutive'), 1)
+        self.assertEqual(len(model.rejected_recent), 1)
+
+        # A heat run without a preceding OFF segment is explicitly explained.
+        isolated = learn(self.step, self.now, 19, 5, 10)
+        self.assertEqual(isolated.warmups, 0)
+        self.assertEqual(isolated.warmups_rejected.get(
+            'Nessuna pausa OFF riconosciuta prima della salita'), 1)
+
     def test_cooling_from_off_periods_only(self):
         off = series([5+14*math.exp(-0.02*i/12) for i in range(25)], 'off')
         m = learn(combine(off, off, off), self.now, 19, 5, 10)
