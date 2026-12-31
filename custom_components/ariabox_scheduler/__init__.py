@@ -715,10 +715,6 @@ class Engine:
             for e in g['units']:
                 temp=temps.get(e)
                 mode=indoor_mode(temp,low,high) if indoor else season
-                # During a working shift keep the thermostat enabled in the neutral band.
-                # The unit, not the scheduler, regulates its compressor at the setpoint.
-                if working and indoor and mode=='off':
-                    mode='heat' if winter else 'cool'
                 target={'heat':low,'cool':high}.get(mode)
                 plan=self.unit_forecast(e,temp,now,next_start,active,idle,mode,
                                         target,outdoor,options,floor,skip,key,monitor,boundary)
@@ -750,7 +746,7 @@ class Engine:
                 elif item['modalita_richiesta'] is None:
                     phase='non_gestito'
                 elif working:
-                    phase='neutra' if item['modalita_richiesta']=='off' else 'normale'
+                    phase='neutra' if item['modalita_richiesta']=='off' and self.val(entity)=='off' else 'normale'
                 elif detail['attivo']:
                     phase='stby'
                 else:
@@ -838,9 +834,10 @@ class Engine:
                 # Hysteresis is per climate: start <= (hold-h); keep running
                 # below (hold+h), subject to the existing minimum ON time.
                 keep=(temps[e]<hold+h if running else temps[e]<=hold-h) if protection else False
-                want=advance or work_demand or (protection and
+                keep_working=working and indoor and running and mode=='off'
+                want=advance or work_demand or keep_working or (protection and
                      (keep or (running and t-self.unit_on[e]<o.get('min_on',900))))
-                if running and (not want or st.state!=mode):
+                if running and (not want or (mode in ('heat','cool') and st.state!=mode)):
                     ok=await self.call(e,'set_hvac_mode',hvac_mode='off')
                     if ok:self.standby_targets.discard(e)
                     maintenance_detail[e]['fase']='arresto' if ok else 'errore'
