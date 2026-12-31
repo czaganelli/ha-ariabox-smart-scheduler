@@ -17,12 +17,12 @@ Durante il turno ogni macchina usa la propria temperatura interna. Le soglie son
 | Esempio con soglie 19 e 26 °C | Richiesta |
 |---|---|
 | Meno di 19 °C | Riscaldamento |
-| Da 19 a 26 °C inclusi | Spenta |
+| Da 19 a 26 °C inclusi | Nessun primo avvio; se già avviata durante il turno, resta abilitata fino a fine turno |
 | Oltre 26 °C | Raffrescamento |
 
 La card distingue la richiesta termica dallo stato effettivo. Il calendario continua a definire i turni. La temperatura esterna contribuisce alla previsione dell’anticipo. La compensazione fotovoltaica può modificare il setpoint della macchina, senza cambiare la scelta tra caldo e freddo.
 
-- Ogni macchina mantiene il proprio apprendimento. L’isteresi di avvio in automatico si applica al calcolo dell’anticipo. Il rientro nella zona neutra annulla l’anticipo e ferma la macchina.
+- Ogni macchina mantiene il proprio apprendimento. L’isteresi di avvio in automatico si applica al calcolo dell’anticipo. Durante il turno la temperatura decide il primo avvio; una volta avviata, la macchina resta abilitata fino alla fine del turno anche se entra nella zona neutra. Una macchina ancora spenta nella zona neutra non viene avviata.
 - Prima di invertire il funzionamento lo Scheduler comanda lo spegnimento e attende il tempo minimo OFF configurato. Una temperatura interna mancante durante il turno sospende la regolazione di quella macchina. Il blocco energetico conserva la priorità.
 - Fuori turno resta disponibile il mantenimento in riscaldamento se abilitato, anche in estate in un locale freddo. Il mantenimento non avvia il raffrescamento. Restano valide le festività e le chiusure.
 - Le forzature manuali sono escluse dalla commutazione. Il servizio di avvio manuale mantiene la selezione della stagione per data.
