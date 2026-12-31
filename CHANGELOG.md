@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.6 — Copia diagnostica dalla card
+
+- Aggiunto il pulsante «Copia diagnostica del gruppo» nei dettagli espansi.
+- Copia in formato testo leggibile la diagnostica completa del gruppo e delle singole Ariabox, inclusi motivi e ultimi scarti dell'apprendimento.
+- Utilizza gli appunti del browser con fallback per i browser che non espongono Clipboard API.
+- Nessuna modifica alla logica di gestione HVAC o ai dati storici.
+
 ## 0.4.5 — Correzione inizializzazione turno
 
 - Corretto l'ordine di inizializzazione dello stato del turno.
