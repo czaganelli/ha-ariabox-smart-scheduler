@@ -14,6 +14,9 @@ class WinterModel:
     warmups: int
     cooldowns: int
     intervals: int
+    warmups_examined: int
+    warmups_rejected: dict
+    rejected_recent: tuple
 
 
 def _runs(samples, cutoff, now):
@@ -48,24 +51,41 @@ def _median(observations, minimum):
 
 
 def observations(samples, now, target, days):
-    """Extract completed runs independently of the current outdoor reading."""
+    """Extract completed runs and explain why candidate warmups were rejected."""
     heating, cooling = [], []
     intervals = 0
     last_off = None
+    rejected = {}
+    recent = []
+    examined = 0
+
+    def reject(reason, stamp):
+        rejected[reason] = rejected.get(reason, 0) + 1
+        recent.append((stamp, reason))
+        del recent[:-5]
+
     for run in _runs(samples, now-days*86400, now):
         start, first, mode, *_ = run[0]
         if mode == 'heat':
-            # Allow for staggered starts, but never learn from just the tail
-            # of a heating cycle after a restart or gap in telemetry.
+            examined += 1
+            # A warmup must follow a recorded OFF period; this avoids learning
+            # from an arbitrary slice of an already-running machine.
             observed_start = last_off is not None and 0 < start-last_off <= 720
             last_off = None
-            if not observed_start or target-first < 0.5:
+            if not observed_start:
+                reject('Nessuna pausa OFF riconosciuta prima della salita', start)
                 continue
-            # Stop the clock at first attainment, confirmed by a second reading.
-            # Count flat intervals, defrost and temporary drops, not thermostat hold.
+            if target-first < 0.5:
+                reject('Temperatura iniziale troppo vicina al setpoint (margine inferiore a 0,5 °C)', start)
+                continue
+            # Stop at first attainment confirmed by two consecutive readings.
             end = next((i for i in range(1, len(run)-1)
                         if run[i][1] >= target and run[i+1][1] >= target), None)
-            if end is None or run[end][0]-start < 900:
+            if end is None:
+                reject('Setpoint non raggiunto in due letture consecutive', start)
+                continue
+            if run[end][0]-start < 900:
+                reject('Salita troppo breve (meno di 15 minuti)', start)
                 continue
             run = run[:end+1]
         else:
@@ -80,11 +100,15 @@ def observations(samples, now, target, days):
             intervals += len(run)-1
         elif (len(readings) >= len(run)*0.8 and first-external >= 2
               and run[-1][1] > external):
-            # Also keep stable or warming off periods as zero net loss.
             k = max(0, log((first-external)/(run[-1][1]-external))/hours)
             cooling.append((k, run[-1][0], external))
-    return heating, cooling, intervals
-
+    diagnostics = {
+        'examined': examined,
+        'rejected': sum(rejected.values()),
+        'reasons': rejected,
+        'recent': tuple(recent),
+    }
+    return heating, cooling, intervals, diagnostics
 
 def _weighted(rows, now, outdoor, minimum):
     if len(rows) < minimum:
@@ -102,10 +126,12 @@ def _weighted(rows, now, outdoor, minimum):
 
 def estimate(runs, now, outdoor):
     """Reweight existing observations when the weather changes."""
-    heating, cooling, intervals = runs
+    heating, cooling, intervals, diagnostics = runs
     return WinterModel(_weighted(heating, now, outdoor, MIN_RUNS),
                        _weighted(cooling, now, outdoor, MIN_RUNS),
-                       len(heating), len(cooling), intervals)
+                       len(heating), len(cooling), intervals,
+                       diagnostics['examined'], diagnostics['reasons'],
+                       diagnostics['recent'])
 
 
 def learn(samples, now, target, outdoor, days):
