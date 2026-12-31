@@ -58,30 +58,51 @@ def observations(samples, now, target, days):
     rejected = {}
     recent = []
     examined = 0
+    last_off_start = None
 
-    def reject(reason, stamp):
+    def reject(reason, stamp, details=None):
         rejected[reason] = rejected.get(reason, 0) + 1
-        recent.append((stamp, reason))
+        recent.append({'timestamp': stamp, 'reason': reason, **(details or {})})
         del recent[:-5]
 
     for run in _runs(samples, now-days*86400, now):
         start, first, mode, *_ = run[0]
         if mode == 'heat':
             examined += 1
-            # A warmup must follow a recorded OFF period; this avoids learning
-            # from an arbitrary slice of an already-running machine.
-            observed_start = last_off is not None and 0 < start-last_off <= 720
+            # Preserve the preceding OFF interval for per-unit diagnostics.
+            pause_end = last_off
+            pause_start = last_off_start
+            pause_seconds = (pause_end-pause_start) if pause_start is not None and pause_end is not None else None
+            gap_seconds = (start-pause_end) if pause_end is not None else None
+            observed_start = pause_end is not None and 0 < gap_seconds <= 720
             last_off = None
+            last_off_start = None
+            maximum = max((sample[1] for sample in run), default=None)
+            target_hits = [i for i, sample in enumerate(run) if sample[1] >= target]
+            consecutive = sum(1 for i in range(len(run)-1)
+                              if run[i][1] >= target and run[i+1][1] >= target)
+            details = {
+                'initial_temperature': round(first, 2),
+                'target_temperature': round(target, 2),
+                'maximum_temperature': round(maximum, 2) if maximum is not None else None,
+                'delta_to_target': round(maximum-target, 2) if maximum is not None else None,
+                'target_readings': len(target_hits),
+                'consecutive_target_pairs': consecutive,
+                'duration_minutes': round((run[-1][0]-start)/60, 1),
+                'off_start_timestamp': pause_start,
+                'off_end_timestamp': pause_end,
+                'off_duration_minutes': round(pause_seconds/60, 1) if pause_seconds is not None else None,
+                'off_to_heat_minutes': round(gap_seconds/60, 1) if gap_seconds is not None else None,
+            }
             if not observed_start:
-                reject('Nessuna pausa OFF riconosciuta prima della salita', start)
+                reject('Nessuna pausa OFF riconosciuta prima della salita', start, details)
                 continue
             if target-first < 0.5:
-                reject('Temperatura iniziale troppo vicina al setpoint (margine inferiore a 0,5 °C)', start)
+                reject('Temperatura iniziale troppo vicina al setpoint (margine inferiore a 0,5 °C)', start, details)
                 continue
             # Stop at first attainment confirmed by two consecutive readings.
             # Keep the rejection reason granular so diagnostics show whether
             # the target was never reached or the confirmation sample is missing.
-            target_hits = [i for i, sample in enumerate(run) if sample[1] >= target]
             end = next((i for i in target_hits
                         if i > 0 and i < len(run)-1 and run[i+1][1] >= target), None)
             if end is None:
@@ -93,19 +114,21 @@ def observations(samples, now, target, days):
                     reason = 'Setpoint raggiunto in una sola lettura'
                 else:
                     reason = 'Setpoint raggiunto, ma mai in due letture consecutive'
-                reject(reason, start)
+                reject(reason, start, details)
                 continue
             if run[end][0]-start < 900:
-                reject('Salita troppo breve (meno di 15 minuti)', start)
+                reject('Salita troppo breve (meno di 15 minuti)', start, details)
                 continue
             run = run[:end+1]
         else:
             # A pause is usable only after at least one full hour of OFF data.
-            # Do not let a short/incomplete OFF segment authorize a warmup.
+            # A short/incomplete OFF segment cannot authorize a warmup.
             if run[-1][0]-start < 3600:
                 last_off = None
+                last_off_start = None
                 continue
             last_off = run[-1][0]
+            last_off_start = start
         hours = (run[-1][0]-start)/3600
         readings = [s[3] for s in run if isinstance(s[3], (int, float)) and isfinite(s[3])]
         external = mean(readings) if readings else None
