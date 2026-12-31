@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
       - name: Read version and cumulative changelog
         id: metadata
         env:
