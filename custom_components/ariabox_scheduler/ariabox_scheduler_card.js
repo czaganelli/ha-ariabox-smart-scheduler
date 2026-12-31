@@ -217,7 +217,16 @@ class AriaboxSchedulerCard extends HTMLElement {
       (item.motivi_scarto_riscaldamento&&Object.keys(item.motivi_scarto_riscaldamento).length?
        '<small>Motivi di scarto: '+esc(Object.entries(item.motivi_scarto_riscaldamento).map(([reason,count])=>reason+' ('+count+')').join(' · '))+'</small>':'')+
       (Array.isArray(item.ultime_salita_scartate)&&item.ultime_salita_scartate.length?
-       '<small>Ultimi scarti: '+esc(item.ultime_salita_scartate.map(x=>date(new Date(Number(x.timestamp)*1000).toISOString())+' — '+x.motivo).join(' · '))+'</small>':'')+
+       '<small>Ultimi scarti:</small>'+item.ultime_salita_scartate.map(x=>{
+        const fmt=v=>numeric(v)?num(v,1):'—';
+        const pause=numeric(x.off_duration_minutes)?fmt(x.off_duration_minutes)+' min':'—';
+        const gap=numeric(x.off_to_heat_minutes)?fmt(x.off_to_heat_minutes)+' min':'—';
+        return '<small>'+date(new Date(Number(x.timestamp)*1000).toISOString())+' — '+esc(x.motivo)+
+         ' · Inizio: '+fmt(x.initial_temperature)+' °C · Setpoint: '+fmt(x.target_temperature)+' °C'+
+         ' · Max: '+fmt(x.maximum_temperature)+' °C · Scarto dal setpoint: '+fmt(x.delta_to_target)+' °C'+
+         ' · Letture al setpoint: '+fmt(x.target_readings)+' · Coppie consecutive: '+fmt(x.consecutive_target_pairs)+
+         ' · Durata: '+fmt(x.duration_minutes)+' min · OFF: '+pause+' · OFF→caldo: '+gap+'</small>';
+       }).join(''):'')+
       winterInfo(item)+
       (item.dispersione_applicata&&numeric(item.temperatura_avvio_stimata)?'<small>Temperatura stimata alla partenza: '+
        num(item.temperatura_avvio_stimata)+' °C</small>':''):'';
