@@ -80,7 +80,7 @@ class WinterTests(unittest.TestCase):
             ([18]*15, 'Setpoint mai raggiunto'),
             ([18]*12+[19, 18, 18], 'Setpoint raggiunto in una sola lettura'),
             ([18]*14+[19], 'Setpoint raggiunto nell’ultima lettura: conferma successiva assente'),
-            ([18]*12+[19, 18, 19], 'Setpoint raggiunto, ma mai in due letture consecutive'),
+            ([18]*12+[19, 18, 19, 18], 'Setpoint raggiunto, ma mai in due letture consecutive'),
         ]
         for values, expected in cases:
             with self.subTest(reason=expected):
