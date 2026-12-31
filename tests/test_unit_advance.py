@@ -41,7 +41,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         module.dt_util.parse_datetime.side_effect = datetime.fromisoformat
         hass = SimpleNamespace(states=self.states, services=self)
         self.engine = module.Engine(hass, SimpleNamespace(options=self.options,entry_id='test'))
-        self.engine.unit_history = {A:self.history(12), B:self.history(6)}
+        self.engine.unit_history = {A:self.history(12), B:self.history(6)[:21]}
 
     def history(self, intervals):
         rows = []
