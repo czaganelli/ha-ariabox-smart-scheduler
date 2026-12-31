@@ -83,8 +83,8 @@ class AriaboxSchedulerCard extends HTMLElement {
     'ha-card{padding:14px;color:var(--primary-text-color)}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:700;flex-wrap:wrap}'+
     'small{display:block;color:var(--secondary-text-color);font-size:12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}'+
     '.metric{min-width:0;overflow-wrap:anywhere}.metric b{display:block;margin-top:3px;font-size:13px;font-weight:600}.group{border-top:1px solid var(--divider-color);padding:10px 0}'+
-    'button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%;padding:0}.copy-diagnostics{display:inline-flex;align-items:center;width:auto;padding:6px 10px;margin:0 0 10px;border:1px solid var(--divider-color);border-radius:6px;color:var(--primary-text-color);font-size:12px}.on{color:var(--success-color,#27934b)}'+
-    '.warn{color:var(--warning-color,#c78a00)}.details{margin-top:10px}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
+    'button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;text-align:left;width:100%;padding:0}.on{color:var(--success-color,#27934b)}'+
+    '.warn{color:var(--warning-color,#c78a00)}.details{margin-top:10px;user-select:text;-webkit-user-select:text}.unit{padding:9px 0;border-top:1px dashed var(--divider-color);font-size:13px}'+
     '.unit .row{align-items:flex-start;flex-wrap:wrap}.unit .row b{overflow-wrap:anywhere}.unit small{margin-top:4px}.notes{margin:10px 0}.issue,.info{padding:6px 9px;margin:5px 0;border-left:3px solid var(--warning-color,#c78a00);background:var(--secondary-background-color,transparent);font-size:12px}'+
     '.info{border-left-color:var(--divider-color)}.unit-link{font:inherit;text-align:left;width:auto;text-decoration:underline;text-decoration-style:dotted}.subtitle{font-size:13px;font-weight:700;margin:12px 0 5px}'+
     '.plan{padding-top:7px}.plan .row{flex-wrap:wrap;gap:3px}.plan b{font-size:12px;overflow-wrap:anywhere}'+
@@ -263,7 +263,6 @@ class AriaboxSchedulerCard extends HTMLElement {
      if((d.modalita_richiesta??a.stagione)==='cool'&&numeric(d.intervalli_validi)&&Number(d.intervalli_validi)<6&&d.anticipo_automatico!==false)notes+=flag('Velocità in apprendimento. Servono almeno 6 intervalli validi per sostituire l’anticipo iniziale.',false);
 
      body+=groupSummary+'<div class="details">'+
-       '<button type="button" class="copy-diagnostics" data-copy-diagnostics>⧉ Copia diagnostica del gruppo</button>'+
        '<div class="subtitle">Diagnostica del gruppo</div>'+extendedMetrics+
        '<div class="subtitle">Indicazioni e controlli</div><div class="notes">'+notes+'</div>'+
        '<div class="subtitle">Dettaglio macchine ('+us.length+')</div>'+unitDetails+
@@ -279,28 +278,6 @@ class AriaboxSchedulerCard extends HTMLElement {
   this.lastMarkup=markup;
   this.shadowRoot.querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>{
    const key=button.dataset.group;this.open.has(key)?this.open.delete(key):this.open.add(key);this.render();
-  });
-  this.shadowRoot.querySelectorAll('[data-copy-diagnostics]').forEach(button=>button.onclick=async()=>{
-   const details=button.closest('.details');
-   const text=(details?.innerText||'').replace(/^⧉ Copia diagnostica del gruppo\\s*/,'').trim();
-   if(!text)return;
-   try{
-    if(navigator.clipboard?.writeText){
-     await navigator.clipboard.writeText(text);
-    }else{
-     const area=document.createElement('textarea');
-     area.value=text;area.setAttribute('readonly','');
-     area.style.position='fixed';area.style.opacity='0';
-     this.shadowRoot.appendChild(area);area.select();
-     const copied=document.execCommand('copy');area.remove();
-     if(!copied)throw new Error('copy failed');
-    }
-    button.textContent='✓ Diagnostica copiata';
-    clearTimeout(this.copyReset);
-    this.copyReset=setTimeout(()=>{if(button.isConnected)button.textContent='⧉ Copia diagnostica del gruppo'},1800);
-   }catch{
-    button.textContent='Copia non riuscita: seleziona il testo';
-   }
   });
   this.shadowRoot.querySelectorAll('[data-entity]').forEach(button=>button.onclick=()=>{
    this.dispatchEvent(new CustomEvent('hass-more-info',{
