@@ -1,6 +1,6 @@
 """Winter estimates from each unit’s [time, °C, mode, outdoor] log."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import exp, isfinite, log
 from statistics import mean
 
@@ -14,9 +14,9 @@ class WinterModel:
     warmups: int
     cooldowns: int
     intervals: int
-    warmups_examined: int
-    warmups_rejected: dict
-    rejected_recent: tuple
+    warmups_examined: int = 0
+    warmups_rejected: dict = field(default_factory=dict)
+    rejected_recent: tuple = ()
 
 
 def _runs(samples, cutoff, now):
