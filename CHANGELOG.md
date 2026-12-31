@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.8 — Diagnostica dettagliata dell’apprendimento
+
+- Suddivisi gli scarti per setpoint: mai raggiunto, raggiunto in una sola lettura, raggiunto solo nell’ultima lettura senza conferma successiva, oppure raggiunto senza due letture consecutive.
+- Corretta la verifica della pausa OFF: viene riconosciuta solo se sono disponibili almeno 60 minuti di OFF; una pausa breve o incompleta non può autorizzare una salita.
+- Mantenuti invariati il requisito delle due letture consecutive, il margine iniziale di 0,5 °C, la durata minima di salita, le tre salite valide e i dati storici.
+- Nessuna modifica ai comandi HVAC o alle impostazioni salvate.
+
+
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
 ## 0.4.7 — Selezione diretta della diagnostica
