@@ -47,7 +47,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         rows = []
         for days in (3, 2, 1):
             t = (self.now-timedelta(days=days)).timestamp()
-            rows.append([t-300, 18, 'off', 5])
+            rows.extend([t-3900+i*300, 5, 'off', 5] for i in range(13))
             rows.extend([t+i*300, 18, 'heat', 5] for i in range(intervals))
             rows.extend([t+i*300, 19, 'heat', 5] for i in (intervals, intervals+1))
         return rows
