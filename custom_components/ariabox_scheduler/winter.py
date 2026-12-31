@@ -130,30 +130,27 @@ def observations(samples, now, target, days):
             if target-first < 0.5:
                 reject('Temperatura iniziale troppo vicina al setpoint (margine inferiore a 0,5 °C)', start, details)
                 continue
-            # A partial cycle is useful only after a real OFF->heat transition,
-            # with a measurable and persistent rise. Integer-only Legacy sensors
-            # may stay flat for hours before advancing by one whole degree.
-            peak = max(range(len(run)), key=lambda i: run[i][1])
-            peak_value = run[peak][1]
-            peak_confirmed = (peak > 0 and peak < len(run)-1
-                              and run[peak-1][1] == peak_value
-                              and run[peak+1][1] == peak_value)
-            partial_minutes = (run[peak][0]-start)/60
-            if (peak_value-first >= 0.5 and partial_minutes >= 30
-                    and peak_confirmed):
-                partial.append(((peak_value-first)/(partial_minutes/60),
-                                run[peak][0],
-                                mean([sample[3] for sample in run[:peak+1]
-                                      if isinstance(sample[3], (int, float))
-                                      and isfinite(sample[3])])
-                                if any(isinstance(sample[3], (int, float))
-                                       and isfinite(sample[3]) for sample in run[:peak+1])
-                                else None))
             # Stop a complete cycle at the first target attainment confirmed
             # by two consecutive readings. Partial cycles remain separate.
             end = next((i for i in target_hits
                         if i > 0 and i < len(run)-1 and run[i+1][1] >= target), None)
             if end is None:
+                # A partial cycle is useful only after a real OFF->heat transition,
+                # with a measurable and persistent rise. Integer-only Legacy sensors
+                # may stay flat for hours before advancing by one whole degree.
+                peak = max(range(len(run)), key=lambda i: run[i][1])
+                peak_value = run[peak][1]
+                peak_confirmed = (peak > 0 and peak < len(run)-1
+                                  and run[peak-1][1] == peak_value
+                                  and run[peak+1][1] == peak_value)
+                partial_minutes = (run[peak][0]-start)/60
+                if (peak_value-first >= 0.5 and partial_minutes >= 30
+                        and peak_confirmed):
+                    ext = [sample[3] for sample in run[:peak+1]
+                           if isinstance(sample[3], (int, float))
+                           and isfinite(sample[3])]
+                    partial.append(((peak_value-first)/(partial_minutes/60),
+                                    run[peak][0], mean(ext) if ext else None))
                 if not target_hits:
                     reason = 'Setpoint mai raggiunto'
                 elif len(target_hits) == 1 and target_hits[-1] == len(run)-1:
