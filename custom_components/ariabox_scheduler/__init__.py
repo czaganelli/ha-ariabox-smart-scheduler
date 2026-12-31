@@ -443,8 +443,12 @@ class Engine:
                          riscaldamenti_esaminati=model.warmups_examined,
                          riscaldamenti_scartati=sum(model.warmups_rejected.values()),
                          motivi_scarto_riscaldamento=dict(model.warmups_rejected),
-                         ultime_salita_scartate=[{'timestamp':stamp,'motivo':reason}
-                                                  for stamp,reason in model.rejected_recent],
+                         ultime_salita_scartate=[{
+                             'timestamp':item['timestamp'],
+                             'motivo':item['reason'],
+                             **{key:value for key,value in item.items()
+                                if key not in ('timestamp','reason')}
+                         } for item in model.rejected_recent],
                          dispersione_appresa_ora=model.loss_per_hour,
                          pausa_prevista_minuti=round(idle,1) if idle is not None else None)
         elif mode=='cool':
