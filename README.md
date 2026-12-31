@@ -485,3 +485,7 @@ Sviluppare una soluzione riutilizzabile su impianti differenti, evitando configu
 ## Previsione durante le chiusure
 
 La card mostra «Prevista (stima)» per ogni unità quando è disponibile un prossimo turno valido, anche durante una chiusura. La stima non autorizza l'accensione: restano attivi i blocchi e i limiti di calendario. L'orario può cambiare con le temperature e l'apprendimento. Se mancano dati o il calcolo è disabilitato, la previsione può non essere disponibile.
+
+
+### Diagnostica individuale delle salite (0.4.8)
+Nei dettagli di ogni Ariabox sono disponibili gli ultimi cinque scarti con temperatura iniziale, setpoint, temperatura massima, differenza dal setpoint, letture al setpoint e coppie consecutive, durata della salita e durata della pausa OFF precedente con intervallo tra pausa e avvio. Le statistiche restano individuali per macchina; i criteri di apprendimento non vengono modificati.
