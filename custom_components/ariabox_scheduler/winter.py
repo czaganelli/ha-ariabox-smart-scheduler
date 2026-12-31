@@ -20,17 +20,44 @@ class WinterModel:
 
 
 def _runs(samples, cutoff, now):
-    """Split at changes of mode, incomplete data and gaps in five-minute sampling."""
+    """Split true OFF periods, but bridge short missing/defrost interruptions.
+
+    The climate state describes whether the Ariabox is enabled, not whether
+    its compressor is continuously heating. A brief unavailable/mixed sample
+    can therefore be an internal interruption (including defrost), not a new
+    warmup. Bridge it only while the timestamp gap remains within 12 minutes.
+    An explicit OFF state always closes the heat run.
+    """
     run = []
     for row in samples:
-        if (not isinstance(row, (tuple, list)) or len(row) < 4
-                or not all(isinstance(v, (int, float)) and isfinite(v) for v in row[:2])
-                or not cutoff <= row[0] <= now or row[2] not in ('heat', 'off')):
+        valid_shape = (isinstance(row, (tuple, list)) and len(row) >= 4
+                       and isinstance(row[0], (int, float))
+                       and isfinite(row[0]) and cutoff <= row[0] <= now)
+        if not valid_shape:
             if run:
                 yield run
                 run = []
             continue
-        if run and (row[2] != run[-1][2] or not 180 <= row[0]-run[-1][0] <= 720):
+
+        mode = row[2]
+        if mode == 'mixed' or mode in ('unknown', 'unavailable'):
+            # record_units writes mixed when a temperature is temporarily
+            # unavailable. Keep the current heat cycle pending; the next valid
+            # sample decides whether the interruption was short enough.
+            continue
+        if mode == 'defrost':
+            mode = 'heat'
+            row = [row[0], row[1], mode, row[3]]
+        if (mode not in ('heat', 'off')
+                or not isinstance(row[1], (int, float))
+                or not isfinite(row[1])):
+            if run:
+                yield run
+                run = []
+            continue
+
+        if run and (mode != run[-1][2]
+                    or not 180 <= row[0] - run[-1][0] <= 720):
             yield run
             run = []
         run.append(row)
