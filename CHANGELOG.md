@@ -7,7 +7,9 @@
 - Mantenuti invariati il requisito delle due letture consecutive, il margine iniziale di 0,5 °C, la durata minima di salita, le tre salite valide e i dati storici.
 - Aggiornati i test automatici per simulare pause OFF complete e distinguere correttamente i cicli di riscaldamento da quelli di dispersione.
 - Verificati anche i casi con una sola lettura al setpoint e con letture al setpoint non consecutive.
-- Nessuna modifica ai comandi HVAC o alle impostazioni salvate.
+- La diagnostica individuale di ogni Ariabox riporta, per gli ultimi cinque scarti, temperatura iniziale, setpoint, massima raggiunta, distanza dal setpoint, numero di letture al setpoint e coppie consecutive, durata della salita e durata/intervallo della pausa OFF precedente.
+- Le informazioni sono associate alla singola macchina e non vengono aggregate tra Ariabox differenti.
+- Nessuna modifica ai comandi HVAC, alle soglie di apprendimento o alle impostazioni salvate; lo storico esistente viene mantenuto.
 
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
