@@ -79,19 +79,33 @@ def observations(samples, now, target, days):
                 reject('Temperatura iniziale troppo vicina al setpoint (margine inferiore a 0,5 °C)', start)
                 continue
             # Stop at first attainment confirmed by two consecutive readings.
-            end = next((i for i in range(1, len(run)-1)
-                        if run[i][1] >= target and run[i+1][1] >= target), None)
+            # Keep the rejection reason granular so diagnostics show whether
+            # the target was never reached or the confirmation sample is missing.
+            target_hits = [i for i, sample in enumerate(run) if sample[1] >= target]
+            end = next((i for i in target_hits
+                        if i > 0 and i < len(run)-1 and run[i+1][1] >= target), None)
             if end is None:
-                reject('Setpoint non raggiunto in due letture consecutive', start)
+                if not target_hits:
+                    reason = 'Setpoint mai raggiunto'
+                elif target_hits[-1] == len(run)-1:
+                    reason = 'Setpoint raggiunto nell’ultima lettura: conferma successiva assente'
+                elif len(target_hits) == 1:
+                    reason = 'Setpoint raggiunto in una sola lettura'
+                else:
+                    reason = 'Setpoint raggiunto, ma mai in due letture consecutive'
+                reject(reason, start)
                 continue
             if run[end][0]-start < 900:
                 reject('Salita troppo breve (meno di 15 minuti)', start)
                 continue
             run = run[:end+1]
         else:
-            last_off = run[-1][0]
+            # A pause is usable only after at least one full hour of OFF data.
+            # Do not let a short/incomplete OFF segment authorize a warmup.
             if run[-1][0]-start < 3600:
+                last_off = None
                 continue
+            last_off = run[-1][0]
         hours = (run[-1][0]-start)/3600
         readings = [s[3] for s in run if isinstance(s[3], (int, float)) and isfinite(s[3])]
         external = mean(readings) if readings else None
