@@ -221,11 +221,14 @@ class AriaboxSchedulerCard extends HTMLElement {
         const fmt=v=>numeric(v)?num(v,1):'—';
         const pause=numeric(x.off_duration_minutes)?fmt(x.off_duration_minutes)+' min':'—';
         const gap=numeric(x.off_to_heat_minutes)?fmt(x.off_to_heat_minutes)+' min':'—';
+        const offStart=numeric(x.off_start_timestamp)?date(new Date(Number(x.off_start_timestamp)*1000).toISOString()):'—';
+        const offEnd=numeric(x.off_end_timestamp)?date(new Date(Number(x.off_end_timestamp)*1000).toISOString()):'—';
         return '<small>'+date(new Date(Number(x.timestamp)*1000).toISOString())+' — '+esc(x.motivo)+
          ' · Inizio: '+fmt(x.initial_temperature)+' °C · Setpoint: '+fmt(x.target_temperature)+' °C'+
          ' · Max: '+fmt(x.maximum_temperature)+' °C · Scarto dal setpoint: '+fmt(x.delta_to_target)+' °C'+
          ' · Letture al setpoint: '+fmt(x.target_readings)+' · Coppie consecutive: '+fmt(x.consecutive_target_pairs)+
-         ' · Durata: '+fmt(x.duration_minutes)+' min · OFF: '+pause+' · OFF→caldo: '+gap+'</small>';
+         ' · Durata: '+fmt(x.duration_minutes)+' min · Pausa OFF: '+offStart+' → '+offEnd+
+         ' ('+pause+') · OFF→caldo: '+gap+'</small>';
        }).join(''):'')+
       winterInfo(item)+
       (item.dispersione_applicata&&numeric(item.temperatura_avvio_stimata)?'<small>Temperatura stimata alla partenza: '+
