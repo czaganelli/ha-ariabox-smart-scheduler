@@ -4,7 +4,8 @@ Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalit�
 
 ## 0.4.5 — Correzione inizializzazione turno
 
-- Corretto l'ordine di inizializzazione dello stato del turno: il controllo della fascia neutra non usa più una variabile non ancora valorizzata.
+- Corretto l'ordine di inizializzazione dello stato del turno.
+- Durante l'orario lavorativo la temperatura decide il primo avvio: le unità spente in fascia neutra non vengono avviate; una macchina già avviata resta invece abilitata fino alla fine del turno anche quando raggiunge la fascia neutra. Il termostato locale continua a gestire il compressore.
 - Aggiornati i test statici che facevano riferimento a nomi e blocchi di una precedente implementazione.
 - Mantiene la diagnostica individuale delle salite introdotta nella 0.4.4, senza cambiare i criteri di apprendimento o cancellare lo storico.
 
