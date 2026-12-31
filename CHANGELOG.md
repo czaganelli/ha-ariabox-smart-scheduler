@@ -8,6 +8,7 @@
 - I gap superiori a 12 minuti non vengono ricostruiti; restano valide le verifiche di pausa OFF di almeno 60 minuti, margine iniziale di 0,5 °C, salita minima di 15 minuti, due letture consecutive al setpoint e almeno tre salite valide.
 - Aggiunti test per interruzioni brevi ricomposte e intervalli mancanti troppo lunghi.
 - Nessuna modifica ai comandi HVAC, alle impostazioni salvate o allo storico persistente.
+- Il controllo automatico include anche il caso di interruzione lunga, che non deve essere ricongiunta.
 
 ## 0.4.8 — Diagnostica dettagliata dell’apprendimento
 
