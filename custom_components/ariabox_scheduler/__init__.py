@@ -440,6 +440,9 @@ class Engine:
             rate=model.heat_per_hour/60 if has_heat else None
             intervals=model.intervals
             attrs.update(riscaldamenti_validi=model.warmups,raffreddamenti_validi=model.cooldowns,
+                         riscaldamenti_parziali=model.partial_warmups,
+                         velocita_riscaldamento_parziale_ora=round(model.partial_rate,3) if model.partial_rate is not None else None,
+                         tipo_stima_riscaldamento='completa' if model.warmups >= 3 else 'parziale' if model.partial_warmups >= 3 and model.partial_rate is not None else 'riserva',
                          riscaldamenti_esaminati=model.warmups_examined,
                          riscaldamenti_scartati=sum(model.warmups_rejected.values()),
                          motivi_scarto_riscaldamento=dict(model.warmups_rejected),
