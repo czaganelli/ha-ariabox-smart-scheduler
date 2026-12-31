@@ -1,6 +1,18 @@
 # Changelog
 
+## 0.5.0 — Apprendimento delle salite parziali e sensori Legacy
+
+- L’apprendimento invernale considera anche cicli di riscaldamento che non hanno ancora raggiunto il setpoint, purché siano preceduti da una pausa OFF valida di almeno 60 minuti e da una riaccensione riconosciuta entro 12 minuti.
+- Le salite parziali richiedono un aumento misurabile di almeno 0,5 °C, una durata di almeno 30 minuti e una lettura massima confermata da una lettura successiva. Le letture piatte non vengono interpretate come riscaldamento.
+- Le finestre di apprendimento possono durare anche diverse ore: questo consente di gestire le Ariabox Legacy, i cui sensori riportano soltanto gradi interi e possono restare sullo stesso valore per molti campioni prima di avanzare di 1 °C.
+- La velocità parziale viene calcolata sull’intero tempo trascorso fino al primo massimo confermato. È utilizzata come riserva soltanto quando non sono disponibili almeno tre salite complete indipendenti.
+- Le salite complete mantengono la precedenza e tutti i criteri precedenti: pausa OFF di almeno 60 minuti, margine iniziale di 0,5 °C, almeno 15 minuti di salita e due letture consecutive al setpoint; sono sempre necessarie tre salite complete per confermare il modello completo.
+- La diagnostica individuale espone il numero di salite parziali, la relativa velocità in °C/ora e il tipo di stima attualmente utilizzato (completa, parziale o riserva).
+- Aggiunti test per sensori a gradi interi, salite lente, cicli parziali insufficienti, picchi non confermati e priorità delle salite complete.
+- Nessuna modifica ai comandi HVAC, ai setpoint, ai calendari, alle impostazioni salvate o allo storico persistente.
+
 ## 0.4.9 — Ricomposizione delle interruzioni brevi durante l’apprendimento
+
 
 - L’apprendimento invernale non interrompe più automaticamente una salita per un campione temporaneamente non disponibile o marcato `mixed`: il campione viene saltato e i dati successivi vengono ricongiunti solo se il distacco temporale resta entro 12 minuti.
 - Una modalità esplicita `defrost`, se fornita come stato, viene trattata come parte dello stesso ciclo termico.
