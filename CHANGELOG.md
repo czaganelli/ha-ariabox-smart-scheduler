@@ -2,12 +2,15 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
-## 0.4.6 — Copia diagnostica dalla card
+## 0.4.7 — Selezione diretta della diagnostica
 
-- Aggiunto il pulsante «Copia diagnostica del gruppo» nei dettagli espansi.
-- Copia in formato testo leggibile la diagnostica completa del gruppo e delle singole Ariabox, inclusi motivi e ultimi scarti dell'apprendimento.
-- Utilizza gli appunti del browser con fallback per i browser che non espongono Clipboard API.
-- Nessuna modifica alla logica di gestione HVAC o ai dati storici.
+- Rimosso il pulsante di copia: nei dettagli espansi il testo diagnostico è direttamente selezionabile e copiabile con le normali funzioni del browser.
+- Abilitata esplicitamente la selezione del testo nell'area dei dettagli, senza modificare la diagnostica mostrata.
+- Nessuna modifica alla logica HVAC, all'apprendimento o ai dati storici.
+
+## 0.4.6 — Diagnostica della card
+
+- Introdotta la copia della diagnostica completa del gruppo e delle singole Ariabox, inclusi motivi e ultimi scarti dell'apprendimento (funzione sostituita in 0.4.7 dalla selezione diretta del testo).
 
 ## 0.4.5 — Correzione inizializzazione turno
 
