@@ -17,6 +17,8 @@ class WinterModel:
     warmups_examined: int = 0
     warmups_rejected: dict = field(default_factory=dict)
     rejected_recent: tuple = ()
+    partial_warmups: int = 0
+    partial_rate: float | None = None
 
 
 def _runs(samples, cutoff, now):
@@ -86,6 +88,7 @@ def observations(samples, now, target, days):
     recent = []
     examined = 0
     last_off_start = None
+    partial = []
 
     def reject(reason, stamp, details=None):
         rejected[reason] = rejected.get(reason, 0) + 1
@@ -127,9 +130,27 @@ def observations(samples, now, target, days):
             if target-first < 0.5:
                 reject('Temperatura iniziale troppo vicina al setpoint (margine inferiore a 0,5 °C)', start, details)
                 continue
-            # Stop at first attainment confirmed by two consecutive readings.
-            # Keep the rejection reason granular so diagnostics show whether
-            # the target was never reached or the confirmation sample is missing.
+            # A partial cycle is useful only after a real OFF->heat transition,
+            # with a measurable and persistent rise. Integer-only Legacy sensors
+            # may stay flat for hours before advancing by one whole degree.
+            peak = max(range(len(run)), key=lambda i: run[i][1])
+            peak_value = run[peak][1]
+            peak_confirmed = (peak > 0 and peak < len(run)-1
+                              and run[peak-1][1] == peak_value
+                              and run[peak+1][1] == peak_value)
+            partial_minutes = (run[peak][0]-start)/60
+            if (peak_value-first >= 0.5 and partial_minutes >= 30
+                    and peak_confirmed):
+                partial.append(((peak_value-first)/(partial_minutes/60),
+                                run[peak][0],
+                                mean([sample[3] for sample in run[:peak+1]
+                                      if isinstance(sample[3], (int, float))
+                                      and isfinite(sample[3])])
+                                if any(isinstance(sample[3], (int, float))
+                                       and isfinite(sample[3]) for sample in run[:peak+1])
+                                else None))
+            # Stop a complete cycle at the first target attainment confirmed
+            # by two consecutive readings. Partial cycles remain separate.
             end = next((i for i in target_hits
                         if i > 0 and i < len(run)-1 and run[i+1][1] >= target), None)
             if end is None:
@@ -171,6 +192,7 @@ def observations(samples, now, target, days):
         'rejected': sum(rejected.values()),
         'reasons': rejected,
         'recent': tuple(recent),
+        'partial': partial,
     }
     return heating, cooling, intervals, diagnostics
 
@@ -191,11 +213,15 @@ def _weighted(rows, now, outdoor, minimum):
 def estimate(runs, now, outdoor):
     """Reweight existing observations when the weather changes."""
     heating, cooling, intervals, diagnostics = runs
-    return WinterModel(_weighted(heating, now, outdoor, MIN_RUNS),
+    complete_rate = _weighted(heating, now, outdoor, MIN_RUNS)
+    partial_rate = _weighted(diagnostics.get('partial', []), now, outdoor, MIN_RUNS)
+    # Complete cycles always take precedence; partial learning is a fallback.
+    return WinterModel(complete_rate if complete_rate is not None else partial_rate,
                        _weighted(cooling, now, outdoor, MIN_RUNS),
                        len(heating), len(cooling), intervals,
                        diagnostics['examined'], diagnostics['reasons'],
-                       diagnostics['recent'])
+                       diagnostics['recent'], len(diagnostics.get('partial', [])),
+                       partial_rate)
 
 
 def learn(samples, now, target, outdoor, days):
