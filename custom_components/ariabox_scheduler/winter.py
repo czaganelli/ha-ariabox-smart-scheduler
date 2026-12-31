@@ -87,7 +87,7 @@ def observations(samples, now, target, days):
             if end is None:
                 if not target_hits:
                     reason = 'Setpoint mai raggiunto'
-                elif target_hits[-1] == len(run)-1:
+                elif len(target_hits) == 1 and target_hits[-1] == len(run)-1:
                     reason = 'Setpoint raggiunto nell’ultima lettura: conferma successiva assente'
                 elif len(target_hits) == 1:
                     reason = 'Setpoint raggiunto in una sola lettura'
