@@ -2,6 +2,13 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.3
+
+- Durante il turno di lavoro, nella fascia neutra della regolazione interna, mantiene la macchina abilitata nella modalità stagionale con il relativo setpoint. Il termostato locale gestisce il compressore.
+- Rimangono attivi blocchi energetici, chiusure, mantenimento e forzature manuali.
+- Semplificata la visualizzazione della card: rimossi i messaggi ordinari di chiusura/festività; rimangono le segnalazioni di blocco e gli errori diagnostici.
+- Differenza rispetto a 0.4.2: gestione della fascia neutra durante il lavoro e visualizzazione delle chiusure.
+
 ## 0.4.2
 
 - Mostra la previsione individuale del prossimo turno anche durante ferie e chiusure, come stima separata dai comandi effettivi. Restano validi i limiti delle chiusure e i blocchi.
