@@ -1,6 +1,12 @@
 # Ariabox Smart Scheduler
 
-Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.2**.
+Integrazione Home Assistant per la gestione coordinata delle unità climate per reparto, con calendari, ottimizzazione energetica e previsione di accensione. Versione **0.4.4**.
+
+## Diagnostica apprendimento riscaldamento — 0.4.4
+
+Nel dettaglio di ogni Ariabox sono ora visibili le salite analizzate, quelle valide e quelle scartate. I motivi di scarto sono conteggiati e vengono mostrati gli ultimi cinque casi: pausa OFF non riconosciuta, margine iniziale inferiore a 0,5 °C, setpoint non confermato da due letture consecutive oppure salita inferiore a 15 minuti. Le soglie non vengono allentate automaticamente. Lo storico e le impostazioni già presenti restano invariati.
+
+Dopo l'aggiornamento riavviare Home Assistant e ricaricare la dashboard.
 
 ## Estate e inverno in base alla temperatura interna
 
