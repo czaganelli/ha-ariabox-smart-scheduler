@@ -44,7 +44,10 @@ class WinterTests(unittest.TestCase):
     def test_reject_short_mixed_missing_and_old_runs(self):
         broken = self.step[:3]+self.step[8:]
         mixed = series([18]*12+[19, 19])
-        mixed[10][2] = 'mixed'
+        # A long unavailable interval must still split the candidate run.
+        for index in (9, 10, 11):
+            mixed[index][1] = None
+            mixed[index][2] = 'mixed'
         for bad in [broken, mixed, series([18,19,19]), series([19]*12)]:
             m = learn(combine(self.step, self.step, bad), self.now, 19, 5, 10)
             self.assertIsNone(m.heat_per_hour)
