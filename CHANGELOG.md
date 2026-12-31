@@ -2,6 +2,12 @@
 
 Storico cumulativo delle release pubblicate, dalla più recente. Le funzionalità pianificate non sono considerate pubblicate. Aggiornare questo stesso file a ogni release.
 
+## 0.4.5 — Correzione inizializzazione turno
+
+- Corretto l'ordine di inizializzazione dello stato del turno: il controllo della fascia neutra non usa più una variabile non ancora valorizzata.
+- Aggiornati i test statici che facevano riferimento a nomi e blocchi di una precedente implementazione.
+- Mantiene la diagnostica individuale delle salite introdotta nella 0.4.4, senza cambiare i criteri di apprendimento o cancellare lo storico.
+
 ## 0.4.4 — Diagnostica delle salite di riscaldamento
 
 - L'apprendimento individuale distingue le salite analizzate, valide e scartate per ogni Ariabox.
