@@ -238,7 +238,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
             self.engine=module.Engine(self.engine.h,self.engine.entry)
             self.assertCountEqual([call.args[2] for call in stores.call_args_list],
                                   ['ariabox_scheduler.test.learning_units','ariabox_scheduler.test.manual'])
-        self.engine.unit_store.async_load=AsyncMock(return_value={A:self.history(6),B:self.history(6)[:9]})
+        self.engine.unit_store.async_load=AsyncMock(return_value={A:self.history(6),B:self.history(6)})
         self.engine.manual_store.async_load=AsyncMock(return_value={})
         await self.engine.load()
         plans=await self.tick()
