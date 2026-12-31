@@ -41,7 +41,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         module.dt_util.parse_datetime.side_effect = datetime.fromisoformat
         hass = SimpleNamespace(states=self.states, services=self)
         self.engine = module.Engine(hass, SimpleNamespace(options=self.options,entry_id='test'))
-        self.engine.unit_history = {A:self.history(12), B:self.history(6)[:21]}
+        self.engine.unit_history = {A:self.history(12), B:self.history(6)}
 
     def history(self, intervals):
         rows = []
@@ -238,7 +238,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
             self.engine=module.Engine(self.engine.h,self.engine.entry)
             self.assertCountEqual([call.args[2] for call in stores.call_args_list],
                                   ['ariabox_scheduler.test.learning_units','ariabox_scheduler.test.manual'])
-        self.engine.unit_store.async_load=AsyncMock(return_value={A:self.history(6),B:self.history(6)})
+        self.engine.unit_store.async_load=AsyncMock(return_value={A:self.history(6),B:self.history(6)[:21]})
         self.engine.manual_store.async_load=AsyncMock(return_value={})
         await self.engine.load()
         plans=await self.tick()
