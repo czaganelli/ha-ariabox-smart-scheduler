@@ -99,9 +99,15 @@ def _session_partials(samples, now, target, days):
             sessions.append(((value-active[0][1])/hours, active[peak][0],
                              mean(ext) if ext else None))
 
+    used_workdays = set()
     for run in _runs(samples, now-days*86400, now):
         start, first, mode, *_ = run[0]
         end = run[-1][0]
+        workday = run[0][4] if len(run[0]) > 4 else None
+        if mode == 'heat' and len(run[0]) > 4:
+            if not workday or workday in used_workdays:
+                continue
+            used_workdays.add(workday)
         if previous_end is not None and not 0 < start-previous_end <= 720:
             finish()
             active = []
@@ -140,6 +146,7 @@ def observations(samples, now, target, days):
     recent = []
     examined = 0
     last_off_start = None
+    used_workdays = set()
 
     def reject(reason, stamp, details=None):
         rejected[reason] = rejected.get(reason, 0) + 1
@@ -149,6 +156,14 @@ def observations(samples, now, target, days):
     for run in _runs(samples, now-days*86400, now):
         start, first, mode, *_ = run[0]
         if mode == 'heat':
+            # New-format histories carry the actual working date in field 4.
+            # Ignore all heating starts outside work and all later starts on
+            # the same workday: those are thermostat maintenance cycles.
+            workday = run[0][4] if len(run[0]) > 4 else None
+            if len(run[0]) > 4:
+                if not workday or workday in used_workdays:
+                    continue
+                used_workdays.add(workday)
             examined += 1
             # Preserve the preceding OFF interval for per-unit diagnostics.
             pause_end = last_off
