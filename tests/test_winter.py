@@ -31,10 +31,10 @@ class WinterTests(unittest.TestCase):
         self.step = series([18]*12+[19, 19, 19])
 
     def test_integer_sensor_plateau_and_outlier(self):
-        fast = series([17]*10+[19, 19])
+        fast = series([17]*6+[19, 19])
         m = learn(combine(self.step, self.step, fast), self.now, 19, 5, 10)
         self.assertEqual(m.heat_per_hour, 1)
-        self.assertEqual(m.intervals, 27)
+        self.assertEqual(m.intervals, 30)
 
     def test_defrost_and_unconfirmed_spike(self):
         values = [18, 18, 17.8, 18, 19, 18, 18.5, 18.7, 18.8, 18.9, 18.9, 18.9, 19, 19]
@@ -213,7 +213,7 @@ class WinterTests(unittest.TestCase):
             rows += [[start+i*300, 13, 'off', 5, None, f'2027-01-0{day+1}']
                      for i in range(13)]
             rows += [[start+3900+i*300, value, 'heat', 5, f'2027-01-0{day+1}', f'2027-01-0{day+1}']
-                     for i, value in enumerate([13, 13, 13, 14, 14, 14])]
+                     for i, value in enumerate([13]*10+[14, 14, 14])]
             # A second start on the same workday is maintenance and must not count.
             off_start=start+9000
             rows += [[off_start+i*300, 13, 'off', 5, None, f'2027-01-0{day+1}'] for i in range(13)]
@@ -221,7 +221,7 @@ class WinterTests(unittest.TestCase):
                      for i, value in enumerate([13]*10+[15, 15, 15])]
         model = learn(rows, self.now, 19, 5, 10)
         self.assertEqual(model.partial_warmups, 3)
-        self.assertAlmostEqual(model.heat_per_hour, 4.0)
+        self.assertAlmostEqual(model.heat_per_hour, 1.2)
 
     def test_partial_learning_rejects_15_to_25_minute_maintenance_cycles(self):
         rows = []
