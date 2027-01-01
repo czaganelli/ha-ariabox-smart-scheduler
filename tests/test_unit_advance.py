@@ -274,8 +274,9 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.climate(B,19)
         rows=[]
         for days in (6,5,4):
+            day=(self.now-timedelta(days=days)).date().isoformat()
             t=(self.now-timedelta(days=days)).timestamp()
-            rows.extend([t+i*300,19-i/24,'off',5] for i in range(13))
+            rows.extend([t+i*300,19-i/24,'off',5,day,day] for i in range(13))
         self.engine.unit_history[A]=rows+self.history(12)
         plans=await self.tick()
         self.assertEqual(plans[A]['fonte_riscaldamento'],'Individuale')
