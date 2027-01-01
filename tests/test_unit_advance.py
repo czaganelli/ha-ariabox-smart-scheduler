@@ -43,13 +43,13 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.engine = module.Engine(hass, SimpleNamespace(options=self.options,entry_id='test'))
         self.engine.unit_history = {A:self.history(12), B:self.history(6)}
 
-    def history(self, intervals):
+    def history(self, intervals, initial=18):
         rows = []
         for days in (3, 2, 1):
             day = (self.now-timedelta(days=days)).date().isoformat()
             t = (self.now-timedelta(days=days)).timestamp()
-            rows.extend([t-3900+i*300, 5, 'off', 5, day, day] for i in range(13))
-            rows.extend([t+i*300, 18, 'heat', 5, day, day] for i in range(intervals))
+            rows.extend([t-3900+i*300, initial, 'off', 5, day, day] for i in range(13))
+            rows.extend([t+i*300, initial, 'heat', 5, day, day] for i in range(intervals))
             rows.extend([t+i*300, 19, 'heat', 5, day, day] for i in (intervals, intervals+1))
         return rows
 
@@ -108,7 +108,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
     async def test_standby_and_advance_in_parallel(self):
         self.climate(A,16)
         self.climate(B,14)
-        self.engine.unit_history[B]=self.history(3)
+        self.engine.unit_history[B]=self.history(6, initial=17)
         self.now+=timedelta(minutes=20)
         # 3 K at 1 K/h starts A, 5 K at 4 K/h leaves B on standby.
         await self.tick()
