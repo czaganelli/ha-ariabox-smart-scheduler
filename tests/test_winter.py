@@ -205,6 +205,31 @@ class WinterTests(unittest.TestCase):
         self.assertIsNone(model.heat_per_hour)
         self.assertEqual(plan(model,17,19,5,{'advance_margin':7},480)[0],127)
 
+    def test_partial_learning_accepts_confirmed_15_to_25_minute_rises(self):
+        # Typical Ariabox telemetry: 5-minute samples, whole-degree values,
+        # short cycles with a confirmed temperature increase.
+        rows = []
+        for day in range(3):
+            start = day * 86400
+            rows += [[start+i*300, 13, 'off', 5] for i in range(13)]
+            rows += [[start+3900+i*300, value, 'heat', 5]
+                     for i, value in enumerate([13, 13, 13, 14, 14, 14])]
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.partial_warmups, 3)
+        self.assertAlmostEqual(model.partial_rate, 4.0)
+        self.assertAlmostEqual(model.heat_per_hour, 4.0)
+
+    def test_partial_learning_still_rejects_unconfirmed_short_rise(self):
+        rows = []
+        for day in range(3):
+            start = day * 86400
+            rows += [[start+i*300, 13, 'off', 5] for i in range(13)]
+            rows += [[start+3900+i*300, value, 'heat', 5]
+                     for i, value in enumerate([13, 13, 14, 13, 13, 13])]
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.partial_warmups, 0)
+        self.assertIsNone(model.heat_per_hour)
+
     def test_partial_session_bridges_short_off(self):
         rows = []
         for day in range(3):
