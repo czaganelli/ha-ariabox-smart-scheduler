@@ -744,7 +744,7 @@ class Engine:
                     skip='Anticipo automatico disabilitato'
             # Learn only while a scheduled shift is actually in progress or a future shift exists.
             # With no current/future calendar start, leave the persisted learning history untouched.
-            if group_enabled and (calendar == 'on' or next_start is not None):
+            if group_enabled and ((calendar == 'on' and not closed) or next_start is not None):
                 self.record_units({key:g},now,t,outdoor,o.get('learning_days',10),
                                   closed=closed,hard_block=hard_block)
             idle=self.idle_minutes(g['calendar'],now,next_start,active) if next_start else None
