@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Apprendimento del riscaldamento per sessioni: unisce brevi interruzioni OFF fino a 42 minuti tra campioni di riscaldamento.
+- Stima parziale basata sull'aumento confermato e sul tempo trascorso, comprese le pause; richiede tre sessioni indipendenti.
+- Mantiene la priorità dei cicli completi e il riutilizzo dello storico esistente.
+- Test di regressione per sessioni con pause brevi.
+
 ## 0.5.0 — Apprendimento delle salite parziali e sensori Legacy
 
 - L’apprendimento invernale considera anche cicli di riscaldamento che non hanno ancora raggiunto il setpoint, purché siano preceduti da una pausa OFF valida di almeno 60 minuti e da una riaccensione riconosciuta entro 12 minuti.
