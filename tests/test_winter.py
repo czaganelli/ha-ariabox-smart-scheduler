@@ -204,3 +204,15 @@ class WinterTests(unittest.TestCase):
         model=learn(combine(self.step,self.step),self.now,19,5,10)
         self.assertIsNone(model.heat_per_hour)
         self.assertEqual(plan(model,17,19,5,{'advance_margin':7},480)[0],127)
+
+    def test_partial_session_bridges_short_off(self):
+        rows = []
+        for day in range(3):
+            t = day*86400
+            rows += [[t+i*300, 13, 'off', 5] for i in range(13)]
+            rows += [[t+3900+i*300, 13, 'heat', 5] for i in range(7)]
+            rows += [[t+6000+i*300, 13, 'off', 5] for i in range(4)]
+            rows += [[t+7200+i*300, 14, 'heat', 5] for i in range(4)]
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.partial_warmups, 3)
+        self.assertAlmostEqual(model.heat_per_hour, 3600/3300)
