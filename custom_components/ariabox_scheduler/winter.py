@@ -96,7 +96,7 @@ def _session_partials(samples, now, target, days):
         confirmed = (peak + 1 < len(active) and active[peak+1][1] == value
                      and active[peak+1][0] - active[peak][0] <= 720)
         workday = active[0][4] if len(active[0]) > 4 else None
-        if (value-active[0][1] >= 0.5 and hours >= 0.75 and confirmed
+        if (value-active[0][1] >= 0.5 and hours >= 0.5 and confirmed
                 and (workday is None or workday not in used_workdays)):
             ext = [r[3] for r in active[:peak+1]
                    if isinstance(r[3], (int, float)) and isfinite(r[3])]
@@ -167,7 +167,7 @@ def observations(samples, now, target, days):
                 if not workday or workday in used_workdays:
                     continue
                 # Short thermostat cycles are maintenance, not warmup data.
-                if run[-1][0]-start < 2700:
+                if run[-1][0]-start < 1800:
                     continue
                 used_workdays.add(workday)
             examined += 1
@@ -217,8 +217,8 @@ def observations(samples, now, target, days):
                     reason = 'Setpoint raggiunto, ma mai in due letture consecutive'
                 reject(reason, start, details)
                 continue
-            if run[end][0]-start < 2700:
-                reject('Salita non prolungata (meno di 45 minuti)', start, details)
+            if run[end][0]-start < 1800:
+                reject('Salita non prolungata (meno di 30 minuti)', start, details)
                 continue
             run = run[:end+1]
         else:
