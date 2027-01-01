@@ -48,8 +48,9 @@ def _runs(samples, cutoff, now):
             # sample decides whether the interruption was short enough.
             continue
         if mode == 'defrost':
+            row = list(row)
+            row[2] = 'heat'
             mode = 'heat'
-            row = [row[0], row[1], mode, row[3]]
         if (mode not in ('heat', 'off')
                 or not isinstance(row[1], (int, float))
                 or not isfinite(row[1])):
@@ -100,7 +101,7 @@ def _session_partials(samples, now, target, days):
                              mean(ext) if ext else None))
 
     used_workdays = set()
-    for run in _runs(samples, now-days*86400, now):
+    for run in _runs(samples, samples[0][0] if samples else now, now):
         start, first, mode, *_ = run[0]
         end = run[-1][0]
         workday = run[0][4] if len(run[0]) > 4 else None
