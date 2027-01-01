@@ -79,6 +79,52 @@ def _median(observations, minimum):
             return value
 
 
+def _session_partials(samples, now, target, days):
+    """Measure recovery over sessions, including short OFF interruptions."""
+    sessions, active = [], []
+    off_end = last_heat_end = None
+
+    def finish():
+        if not active:
+            return
+        peak = max(range(len(active)), key=lambda i: active[i][1])
+        value = active[peak][1]
+        hours = (active[peak][0] - active[0][0]) / 3600
+        confirmed = (peak + 1 < len(active) and active[peak+1][1] == value
+                     and active[peak+1][0] - active[peak][0] <= 720)
+        if value-active[0][1] >= 0.5 and hours >= 0.5 and confirmed:
+            ext = [r[3] for r in active[:peak+1]
+                   if isinstance(r[3], (int, float)) and isfinite(r[3])]
+            sessions.append(((value-active[0][1])/hours, active[peak][0],
+                             mean(ext) if ext else None))
+
+    for run in _runs(samples, now-days*86400, now):
+        start, first, mode, *_ = run[0]
+        end = run[-1][0]
+        if mode == 'off':
+            if end-start >= 3600:
+                finish()
+                active = []
+                last_heat_end = None
+                off_end = end
+            continue
+        if active and not 0 < start-last_heat_end <= 42*60:
+            finish()
+            active = []
+            off_end = None
+        if not active:
+            if off_end is None or not 0 < start-off_end <= 720 or target-first < 0.5:
+                off_end = None
+                continue
+            active = list(run)
+            off_end = None
+        else:
+            active.extend(run)
+        last_heat_end = end
+    finish()
+    return sessions
+
+
 def observations(samples, now, target, days):
     """Extract completed runs and explain why candidate warmups were rejected."""
     heating, cooling = [], []
@@ -88,7 +134,6 @@ def observations(samples, now, target, days):
     recent = []
     examined = 0
     last_off_start = None
-    partial = []
 
     def reject(reason, stamp, details=None):
         rejected[reason] = rejected.get(reason, 0) + 1
@@ -135,21 +180,6 @@ def observations(samples, now, target, days):
             end = next((i for i in target_hits
                         if i > 0 and i < len(run)-1 and run[i+1][1] >= target), None)
             if end is None:
-                # A partial cycle is useful only after a real OFF->heat transition,
-                # with a measurable and persistent rise. Integer-only Legacy sensors
-                # may stay flat for hours before advancing by one whole degree.
-                peak = max(range(len(run)), key=lambda i: run[i][1])
-                peak_value = run[peak][1]
-                peak_confirmed = (peak < len(run)-1
-                                  and run[peak+1][1] == peak_value)
-                partial_minutes = (run[peak][0]-start)/60
-                if (peak_value-first >= 0.5 and partial_minutes >= 30
-                        and peak_confirmed):
-                    ext = [sample[3] for sample in run[:peak+1]
-                           if isinstance(sample[3], (int, float))
-                           and isfinite(sample[3])]
-                    partial.append(((peak_value-first)/(partial_minutes/60),
-                                    run[peak][0], mean(ext) if ext else None))
                 if not target_hits:
                     reason = 'Setpoint mai raggiunto'
                 elif len(target_hits) == 1 and target_hits[-1] == len(run)-1:
@@ -188,7 +218,7 @@ def observations(samples, now, target, days):
         'rejected': sum(rejected.values()),
         'reasons': rejected,
         'recent': tuple(recent),
-        'partial': partial,
+        'partial': _session_partials(samples, now, target, days),
     }
     return heating, cooling, intervals, diagnostics
 
