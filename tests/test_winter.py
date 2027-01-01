@@ -31,7 +31,7 @@ class WinterTests(unittest.TestCase):
         self.step = series([18]*12+[19, 19, 19])
 
     def test_integer_sensor_plateau_and_outlier(self):
-        fast = series([17]*3+[19, 19])
+        fast = series([17]*10+[19, 19])
         m = learn(combine(self.step, self.step, fast), self.now, 19, 5, 10)
         self.assertEqual(m.heat_per_hour, 1)
         self.assertEqual(m.intervals, 27)
@@ -215,17 +215,15 @@ class WinterTests(unittest.TestCase):
             rows += [[start+3900+i*300, value, 'heat', 5, f'2027-01-0{day+1}', f'2027-01-0{day+1}']
                      for i, value in enumerate([13, 13, 13, 14, 14, 14])]
             # A second start on the same workday is maintenance and must not count.
-            off_start=start+6000
+            off_start=start+9000
             rows += [[off_start+i*300, 13, 'off', 5, None, f'2027-01-0{day+1}'] for i in range(13)]
             rows += [[off_start+3900+i*300, value, 'heat', 5, f'2027-01-0{day+1}', f'2027-01-0{day+1}']
-                     for i, value in enumerate([13, 13, 13, 15, 15, 15])]
+                     for i, value in enumerate([13]*10+[15, 15, 15])]
         model = learn(rows, self.now, 19, 5, 10)
         self.assertEqual(model.partial_warmups, 3)
         self.assertAlmostEqual(model.heat_per_hour, 4.0)
 
-    def test_partial_learning_accepts_confirmed_15_to_25_minute_rises(self):
-        # Typical Ariabox telemetry: 5-minute samples, whole-degree values,
-        # short cycles with a confirmed temperature increase.
+    def test_partial_learning_rejects_15_to_25_minute_maintenance_cycles(self):
         rows = []
         for day in range(3):
             start = day * 86400
@@ -233,9 +231,20 @@ class WinterTests(unittest.TestCase):
             rows += [[start+3900+i*300, value, 'heat', 5]
                      for i, value in enumerate([13, 13, 13, 14, 14, 14])]
         model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.partial_warmups, 0)
+        self.assertIsNone(model.heat_per_hour)
+
+    def test_partial_learning_accepts_prolonged_45_minute_rises(self):
+        rows = []
+        for day in range(3):
+            start = day * 86400
+            rows += [[start+i*300, 13, 'off', 5] for i in range(13)]
+            rows += [[start+3900+i*300, value, 'heat', 5]
+                     for i, value in enumerate([13]*10+[14, 14, 14])]
+        model = learn(rows, self.now, 19, 5, 10)
         self.assertEqual(model.partial_warmups, 3)
-        self.assertAlmostEqual(model.partial_rate, 4.0)
-        self.assertAlmostEqual(model.heat_per_hour, 4.0)
+        self.assertAlmostEqual(model.partial_rate, 1.2)
+        self.assertAlmostEqual(model.heat_per_hour, 1.2)
 
     def test_partial_learning_still_rejects_unconfirmed_short_rise(self):
         rows = []
