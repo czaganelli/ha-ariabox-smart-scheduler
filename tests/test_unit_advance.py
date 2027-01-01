@@ -281,6 +281,7 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         plans=await self.tick()
         self.assertEqual(plans[A]['fonte_riscaldamento'],'Individuale')
         self.assertEqual(plans[A]['fonte_dispersione'],'Individuale')
+        self.assertAlmostEqual(plans[A]['dispersione_appresa_ora'],.036,places=2)
         self.assertEqual(plans[A]['calo_stimato_un_ora'],.5)
         self.assertTrue(plans[A]['dispersione_applicata'])
         self.assertLess(plans[A]['temperatura_avvio_stimata'],19)
