@@ -202,6 +202,27 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.engine.unit_history[B][-1][1],20)
         self.assertEqual(self.engine.unit_history[A][-1][1],17)
 
+    async def test_no_samples_without_current_or_future_calendar_start(self):
+        before={entity:[row[:] for row in rows]
+                for entity,rows in self.engine.unit_history.items()}
+        async def no_events(calendar,now):
+            return []
+        self.engine.calendar_events=no_events
+        self.states.async_set(CAL,'off',{})
+        await self.tick()
+        self.assertEqual(self.engine.unit_history,before)
+        self.assertFalse(self.engine.last_unit_sample)
+
+    async def test_samples_continue_during_current_scheduled_shift(self):
+        async def no_future_events(calendar,now):
+            return []
+        self.engine.calendar_events=no_future_events
+        self.states.async_set(CAL,'on',{})
+        await self.tick()
+        self.assertEqual(self.engine.unit_history[A][-1][1],17)
+        self.assertEqual(self.engine.unit_history[B][-1][1],17)
+        self.assertEqual(self.engine.unit_history[A][-1][4],self.now.date().isoformat())
+
     async def test_standby_to_work_without_continuous_lock(self):
         self.options['lock']=False
         self.shift=self.now+timedelta(hours=12)
@@ -265,7 +286,11 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         plans=await self.tick()
         self.assertEqual(plans[A]['fonte_riscaldamento'],'Riserva')
         self.assertEqual(plans[A]['anticipo_minuti'],140)
+        self.assertEqual(plans[A]['fonte_anticipo'],'Riserva')
+        self.assertEqual(plans[A]['anticipo_riserva_minuti'],140)
+        self.assertEqual(plans[A]['tipo_stima_riscaldamento'],'riserva')
         self.assertEqual(plans[B]['anticipo_minuti'],0)
+        self.assertEqual(plans[B]['fonte_anticipo'],'Nessuno')
         self.assertNotIn('percentuale_individuale_dispersione',plans[A])
 
     async def test_only_unit_with_own_cooling_history_projects_loss(self):
