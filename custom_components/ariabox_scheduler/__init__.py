@@ -540,11 +540,16 @@ class Engine:
         predicted=None
         if next_start and minutes is not None:
             predicted=next_start.fromtimestamp(next_start.timestamp()-60*minutes,next_start.tzinfo)
+        advance_source = ('Riserva' if winter and rate is None and minutes is not None and minutes > 0
+                         else 'Appreso' if winter and rate is not None and minutes is not None and minutes > 0
+                         else 'Stima' if not winter and rate is not None and minutes is not None and minutes > 0
+                         else 'Nessuno')
         attrs.update(anticipo_minuti=round(minutes,1) if minutes is not None else None,
                      motivo_anticipo=reason,anticipo_in_corso=advance,
                      prossima_accensione=predicted.isoformat() if predicted else None,
                      velocita_appresa_ora=round(rate*60,3) if rate is not None else None,
-                     intervalli_validi=intervals)
+                     intervalli_validi=intervals,fonte_anticipo=advance_source,
+                     anticipo_riserva_minuti=round(minutes,1) if advance_source == 'Riserva' else None)
         return attrs
 
     def publish_forecast(self, key, slug, diagnostic, outdoor, closed):
@@ -695,8 +700,6 @@ class Engine:
             publish_summary()
             return
         from homeassistant.util import slugify
-        self.record_units(groups,now,t,outdoor,o.get('learning_days',10),
-                          closed=closed,hard_block=hard_block)
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             units=[e for e in g['units'] if e not in self.manual]
             available=[e for e in units if self.val(e) not in (None,'unknown','unavailable')]
@@ -739,6 +742,11 @@ class Engine:
                     skip='Chiusura o festività attiva oppure calendario non disponibile'
                 elif not adaptive:
                     skip='Anticipo automatico disabilitato'
+            # Learn only while a scheduled shift is actually in progress or a future shift exists.
+            # With no current/future calendar start, leave the persisted learning history untouched.
+            if group_enabled and (calendar == 'on' or next_start is not None):
+                self.record_units({key:g},now,t,outdoor,o.get('learning_days',10),
+                                  closed=closed,hard_block=hard_block)
             idle=self.idle_minutes(g['calendar'],now,next_start,active) if next_start else None
             floor=(g.get('vacation_temp',10)-g.get('vacation_hysteresis',1)
                    if g.get('vacation_protection',False) else None)
