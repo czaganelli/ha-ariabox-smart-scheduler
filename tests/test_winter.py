@@ -205,6 +205,24 @@ class WinterTests(unittest.TestCase):
         self.assertIsNone(model.heat_per_hour)
         self.assertEqual(plan(model,17,19,5,{'advance_margin':7},480)[0],127)
 
+    def test_workday_filter_excludes_maintenance_starts_and_accepts_one_start_per_day(self):
+        rows = []
+        for day in range(3):
+            start = day * 86400
+            # Long OFF pause, then the first work-start warmup.
+            rows += [[start+i*300, 13, 'off', 5, None, f'2027-01-0{day+1}']
+                     for i in range(13)]
+            rows += [[start+3900+i*300, value, 'heat', 5, f'2027-01-0{day+1}', f'2027-01-0{day+1}']
+                     for i, value in enumerate([13, 13, 13, 14, 14, 14])]
+            # A second start on the same workday is maintenance and must not count.
+            off_start=start+6000
+            rows += [[off_start+i*300, 13, 'off', 5, None, f'2027-01-0{day+1}'] for i in range(13)]
+            rows += [[off_start+3900+i*300, value, 'heat', 5, f'2027-01-0{day+1}', f'2027-01-0{day+1}']
+                     for i, value in enumerate([13, 13, 13, 15, 15, 15])]
+        model = learn(rows, self.now, 19, 5, 10)
+        self.assertEqual(model.partial_warmups, 3)
+        self.assertAlmostEqual(model.heat_per_hour, 4.0)
+
     def test_partial_learning_accepts_confirmed_15_to_25_minute_rises(self):
         # Typical Ariabox telemetry: 5-minute samples, whole-degree values,
         # short cycles with a confirmed temperature increase.
