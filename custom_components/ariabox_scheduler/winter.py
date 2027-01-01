@@ -83,6 +83,7 @@ def _session_partials(samples, now, target, days):
     """Measure recovery over sessions, including short OFF interruptions."""
     sessions, active = [], []
     off_end = last_heat_end = None
+    previous_end = None
 
     def finish():
         if not active:
@@ -101,6 +102,11 @@ def _session_partials(samples, now, target, days):
     for run in _runs(samples, now-days*86400, now):
         start, first, mode, *_ = run[0]
         end = run[-1][0]
+        if previous_end is not None and not 0 < start-previous_end <= 720:
+            finish()
+            active = []
+            off_end = last_heat_end = None
+        previous_end = end
         if mode == 'off':
             if end-start >= 3600:
                 finish()
