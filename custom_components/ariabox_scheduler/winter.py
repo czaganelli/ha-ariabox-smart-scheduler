@@ -81,10 +81,11 @@ def _median(observations, minimum):
 
 
 def _session_partials(samples, now, target, days):
-    """Measure recovery over sessions, including short OFF interruptions."""
+    """Measure prolonged recovery sessions during actual working hours."""
     sessions, active = [], []
     off_end = last_heat_end = None
     previous_end = None
+    used_workdays = set()
 
     def finish():
         if not active:
@@ -94,21 +95,22 @@ def _session_partials(samples, now, target, days):
         hours = (active[peak][0] - active[0][0]) / 3600
         confirmed = (peak + 1 < len(active) and active[peak+1][1] == value
                      and active[peak+1][0] - active[peak][0] <= 720)
-        if value-active[0][1] >= 0.5 and hours >= 0.25 and confirmed:
+        workday = active[0][4] if len(active[0]) > 4 else None
+        if (value-active[0][1] >= 0.5 and hours >= 0.75 and confirmed
+                and (workday is None or workday not in used_workdays)):
             ext = [r[3] for r in active[:peak+1]
                    if isinstance(r[3], (int, float)) and isfinite(r[3])]
             sessions.append(((value-active[0][1])/hours, active[peak][0],
                              mean(ext) if ext else None))
+            if workday is not None:
+                used_workdays.add(workday)
 
-    used_workdays = set()
     for run in _runs(samples, samples[0][0] if samples else now, now):
         start, first, mode, *_ = run[0]
         end = run[-1][0]
         workday = run[0][4] if len(run[0]) > 4 else None
-        if mode == 'heat' and len(run[0]) > 4:
-            if not workday or workday in used_workdays:
-                continue
-            used_workdays.add(workday)
+        if mode == 'heat' and len(run[0]) > 4 and not workday:
+            continue
         if previous_end is not None and not 0 < start-previous_end <= 720:
             finish()
             active = []
@@ -164,6 +166,9 @@ def observations(samples, now, target, days):
             if len(run[0]) > 4:
                 if not workday or workday in used_workdays:
                     continue
+                # Short thermostat cycles are maintenance, not warmup data.
+                if run[-1][0]-start < 2700:
+                    continue
                 used_workdays.add(workday)
             examined += 1
             # Preserve the preceding OFF interval for per-unit diagnostics.
@@ -212,8 +217,8 @@ def observations(samples, now, target, days):
                     reason = 'Setpoint raggiunto, ma mai in due letture consecutive'
                 reject(reason, start, details)
                 continue
-            if run[end][0]-start < 900:
-                reject('Salita troppo breve (meno di 15 minuti)', start, details)
+            if run[end][0]-start < 2700:
+                reject('Salita non prolungata (meno di 45 minuti)', start, details)
                 continue
             run = run[:end+1]
         else:
