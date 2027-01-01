@@ -93,7 +93,7 @@ def _session_partials(samples, now, target, days):
         hours = (active[peak][0] - active[0][0]) / 3600
         confirmed = (peak + 1 < len(active) and active[peak+1][1] == value
                      and active[peak+1][0] - active[peak][0] <= 720)
-        if value-active[0][1] >= 0.5 and hours >= 0.5 and confirmed:
+        if value-active[0][1] >= 0.5 and hours >= 0.25 and confirmed:
             ext = [r[3] for r in active[:peak+1]
                    if isinstance(r[3], (int, float)) and isfinite(r[3])]
             sessions.append(((value-active[0][1])/hours, active[peak][0],
