@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.6
+
+- Precisata la condizione di raccolta: il turno in corso è valido solo quando il calendario di lavoro è `on` e non è attiva alcuna chiusura o festività. In alternativa è sufficiente un avviamento futuro effettivamente individuato nel calendario.
+- Se non esiste un turno corrente valido né un avviamento futuro, la raccolta resta sospesa e lo storico persistente non viene modificato.
+- Confermate la raccolta indipendente per gruppo e la distinzione diagnostica tra anticipo appreso e anticipo di riserva introdotte nella 0.5.5.
+
 ## 0.5.5
 
 - La raccolta dei campioni è limitata ai gruppi con un turno già in corso (calendario attivo e nessuna chiusura) oppure con un avviamento futuro effettivamente presente nel calendario. Se non esiste né un turno corrente né uno futuro, non vengono aggiunti campioni e lo storico esistente resta invariato.
