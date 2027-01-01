@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3
+
+- L'apprendimento del riscaldamento considera esclusivamente la prima accensione utile avviata durante il giorno lavorativo del singolo gruppo; le successive riaccensioni nello stesso turno, tipiche del mantenimento, sono escluse.
+- I campioni registrano il giorno lavorativo effettivo del calendario di appartenenza. La finestra di apprendimento conserva gli ultimi 10 giorni lavorativi, non gli ultimi 10 giorni solari: weekend, festività e chiusure prolungate non consumano la finestra.
+- Le pause OFF precedenti alla prima accensione restano disponibili per riconoscere una vera ripartenza; lo storico precedente all'introduzione della marcatura viene escluso dall'apprendimento per evitare di confondere mantenimento e avviamento.
+- Nessuna modifica ai comandi HVAC, ai setpoint o alle regole di accensione e spegnimento.
+
 ## 0.5.2
 
 - Accettate salite parziali con almeno 15 minuti di riscaldamento effettivo fino al massimo confermato, per valorizzare cicli brevi con campionamento ogni 5 minuti.
