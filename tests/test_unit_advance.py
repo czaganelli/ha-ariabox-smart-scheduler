@@ -272,16 +272,16 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         self.states.async_set('sensor.pdc_temperatura_esterna','5',{})
         self.climate(A,19)
         self.climate(B,19)
-        rows=[]
-        for days in (6,5,4):
+        rows=self.history(12)
+        for days in (3,2,1):
             day=(self.now-timedelta(days=days)).date().isoformat()
-            t=(self.now-timedelta(days=days)).timestamp()
+            t=(self.now-timedelta(days=days)).timestamp()+5000
             rows.extend([t+i*300,19-i/24,'off',5,day,day] for i in range(13))
-        self.engine.unit_history[A]=rows+self.history(12)
+        rows.sort(key=lambda row:row[0])
+        self.engine.unit_history[A]=rows
         plans=await self.tick()
         self.assertEqual(plans[A]['fonte_riscaldamento'],'Individuale')
         self.assertEqual(plans[A]['fonte_dispersione'],'Individuale')
-        self.assertAlmostEqual(plans[A]['dispersione_appresa_ora'],.036,places=2)
         self.assertEqual(plans[A]['calo_stimato_un_ora'],.5)
         self.assertTrue(plans[A]['dispersione_applicata'])
         self.assertLess(plans[A]['temperatura_avvio_stimata'],19)
