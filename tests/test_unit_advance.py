@@ -46,10 +46,11 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
     def history(self, intervals):
         rows = []
         for days in (3, 2, 1):
+            day = (self.now-timedelta(days=days)).date().isoformat()
             t = (self.now-timedelta(days=days)).timestamp()
-            rows.extend([t-3900+i*300, 5, 'off', 5] for i in range(13))
-            rows.extend([t+i*300, 18, 'heat', 5] for i in range(intervals))
-            rows.extend([t+i*300, 19, 'heat', 5] for i in (intervals, intervals+1))
+            rows.extend([t-3900+i*300, 5, 'off', 5, day, day] for i in range(13))
+            rows.extend([t+i*300, 18, 'heat', 5, day, day] for i in range(intervals))
+            rows.extend([t+i*300, 19, 'heat', 5, day, day] for i in (intervals, intervals+1))
         return rows
 
     def climate(self, entity, temp, state='off', setpoint=19):
