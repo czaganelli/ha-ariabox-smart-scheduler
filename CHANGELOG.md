@@ -2,7 +2,7 @@
 
 ## 0.5.4
 
-- L'apprendimento del riscaldamento considera soltanto sessioni prolungate iniziate durante il lavoro: una sessione deve durare almeno 45 minuti. Le brevi riaccensioni tipiche del mantenimento (20–25 minuti) sono escluse.
+- L'apprendimento del riscaldamento considera soltanto sessioni prolungate iniziate durante il lavoro: una sessione deve durare almeno 30 minuti. Le brevi riaccensioni tipiche del mantenimento (20–25 minuti) sono escluse.
 - Viene considerata al massimo una sessione valida per giorno lavorativo e per Ariabox; una prima sessione breve o non valida non impedisce di utilizzare una successiva sessione prolungata nello stesso turno.
 - I campioni registrano il giorno lavorativo effettivo del calendario del gruppo. La finestra conserva gli ultimi 10 giorni lavorativi, non gli ultimi 10 giorni solari: weekend, festività e chiusure prolungate non consumano la finestra.
 - Le pause OFF precedenti alla sessione restano disponibili per riconoscere una vera ripartenza. Lo storico precedente alla marcatura viene escluso dall'apprendimento, perché non consente di distinguere in modo affidabile mantenimento e avviamento.
