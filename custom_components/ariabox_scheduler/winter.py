@@ -156,7 +156,7 @@ def observations(samples, now, target, days):
         recent.append({'timestamp': stamp, 'reason': reason, **(details or {})})
         del recent[:-5]
 
-    for run in _runs(samples, now-days*86400, now):
+    for run in _runs(samples, samples[0][0] if samples else now, now):
         start, first, mode, *_ = run[0]
         if mode == 'heat':
             # New-format histories carry the actual working date in field 4.
