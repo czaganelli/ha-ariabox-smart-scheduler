@@ -329,33 +329,59 @@ class Engine:
         first,boundary=min(candidates,key=lambda pair:pair[0])
         return now.fromtimestamp(first,now.tzinfo),boundary,skipped,None
 
-    def record_units(self,groups,now,clock,outdoor,days):
-        """Keep valid, independent histories and split runs on missing data or overrides."""
+    def record_units(self,groups,now,clock,outdoor,days,closed=False,hard_block=False):
+        """Record samples with their group's actual working-day marker."""
         changed=False
-        cutoff=now.timestamp()-days*86400
-        for entity in {e for g in groups.values() for e in g.get('units',[])}:
+        local_day=now.date().isoformat()
+        working_by_entity={
+            entity: bool(group.get('enabled',True) and not closed and not hard_block
+                         and self.val(group.get('calendar'))=='on')
+            for group in groups.values() for entity in group.get('units',[])
+        }
+        for entity in working_by_entity:
             st=self.state(entity)
             temp=self.temperature(entity)
+            working_day=local_day if working_by_entity[entity] else None
             if (entity in self.manual or temp is None or not st
                     or st.state in ('unknown','unavailable')):
                 samples=self.unit_history.get(entity)
                 if samples and samples[-1][2]!='mixed':
-                    samples.append([now.timestamp(),None,'mixed',outdoor])
+                    samples.append([now.timestamp(),None,'mixed',outdoor,working_day,local_day])
                     changed=True
                 continue
             if clock-self.last_unit_sample.get(entity,-1e9)<300:
                 continue
             self.last_unit_sample[entity]=clock
             samples=self.unit_history.setdefault(entity,[])
-            samples.append([now.timestamp(),temp,st.state,outdoor])
-            self.unit_history[entity]=[row for row in samples if row[0]>=cutoff]
+            samples.append([now.timestamp(),temp,st.state,outdoor,working_day,local_day])
+            # Bound storage while retaining the latest configured number of
+            # actual workdays. Calendar closures do not consume this window.
+            workdays=sorted({row[4] for row in samples
+                             if len(row)>4 and row[4]})
+            if len(workdays)>days:
+                earliest=workdays[-days]
+                samples=[row for row in samples
+                         if len(row)>5 and row[5]>=earliest]
+            self.unit_history[entity]=samples
             changed=True
         if changed:
             self.unit_store.async_delay_save(lambda:self.unit_history,10)
 
     def winter_model(self,key,now,target,outdoor,days):
-        """Recompute on new measurements or a change in conditions, not every tick."""
-        samples=self.unit_history.get(key,[])
+        """Recompute using the latest actual workdays, not calendar days."""
+        history=self.unit_history.get(key,[])
+        workdays=sorted({row[4] for row in history
+                         if len(row)>4 and row[4]})
+        if workdays:
+            selected=set(workdays[-days:])
+            earliest=min(selected)
+            samples=[row for row in history
+                     if len(row)>5 and row[5]>=earliest and
+                     (row[4] in selected or row[4] is None)]
+        else:
+            # Do not train from pre-upgrade history: its work/maintenance
+            # distinction is unknown.
+            samples=[]
         stamp=now.timestamp()
         signature=(len(samples),samples[-1] if samples else None,target,days,int(stamp//300))
         weather=round(outdoor,1) if outdoor is not None else None
@@ -669,7 +695,8 @@ class Engine:
             publish_summary()
             return
         from homeassistant.util import slugify
-        self.record_units(groups,now,t,outdoor,o.get('learning_days',10))
+        self.record_units(groups,now,t,outdoor,o.get('learning_days',10),
+                          closed=closed,hard_block=hard_block)
         for key,g in sorted(groups.items(),key=lambda item:item[1].get('priority',1)):
             units=[e for e in g['units'] if e not in self.manual]
             available=[e for e in units if self.val(e) not in (None,'unknown','unavailable')]
