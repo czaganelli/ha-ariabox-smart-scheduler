@@ -48,7 +48,8 @@ class TestUnitAdvance(unittest.IsolatedAsyncioTestCase):
         for days in (3, 2, 1):
             day = (self.now-timedelta(days=days)).date().isoformat()
             t = (self.now-timedelta(days=days)).timestamp()
-            rows.extend([t-3900+i*300, initial, 'off', 5, day, day] for i in range(13))
+            # Keep pre-start OFF samples neutral for cooling-loss learning.
+            rows.extend([t-3900+i*300, initial, 'off', initial, day, day] for i in range(13))
             rows.extend([t+i*300, initial, 'heat', 5, day, day] for i in range(intervals))
             rows.extend([t+i*300, 19, 'heat', 5, day, day] for i in (intervals, intervals+1))
         return rows
