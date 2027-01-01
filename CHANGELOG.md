@@ -2,7 +2,7 @@
 
 ## 0.5.5
 
-- La raccolta dei campioni è limitata ai gruppi con un turno già in corso oppure con un avviamento futuro effettivamente presente nel calendario. Se non esiste né un turno corrente né uno futuro, non vengono aggiunti campioni e lo storico esistente resta invariato.
+- La raccolta dei campioni è limitata ai gruppi con un turno già in corso (calendario attivo e nessuna chiusura) oppure con un avviamento futuro effettivamente presente nel calendario. Se non esiste né un turno corrente né uno futuro, non vengono aggiunti campioni e lo storico esistente resta invariato.
 - La raccolta è eseguita separatamente per gruppo, così il calendario di un reparto non abilita campioni per gli altri.
 - La diagnostica distingue esplicitamente la fonte dell'anticipo (`Appreso`, `Riserva`, `Stima` o `Nessuno`) e indica i minuti attribuiti alla riserva senza presentarli come velocità di riscaldamento appresa.
 - Aggiunti test per assenza di turni, turno già in corso e identificazione dell'anticipo di riserva.
