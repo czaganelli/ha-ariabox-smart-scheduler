@@ -6,6 +6,7 @@
 - Viene considerata al massimo una sessione valida per giorno lavorativo e per Ariabox; una prima sessione breve o non valida non impedisce di utilizzare una successiva sessione prolungata nello stesso turno.
 - I campioni registrano il giorno lavorativo effettivo del calendario del gruppo. La finestra conserva gli ultimi 10 giorni lavorativi, non gli ultimi 10 giorni solari: weekend, festività e chiusure prolungate non consumano la finestra.
 - Le pause OFF precedenti alla sessione restano disponibili per riconoscere una vera ripartenza. Lo storico precedente alla marcatura viene escluso dall'apprendimento, perché non consente di distinguere in modo affidabile mantenimento e avviamento.
+- Aggiunti test per esclusione dei cicli brevi, una sola sessione utile al giorno e conservazione della finestra durante le chiusure.
 - Nessuna modifica ai comandi HVAC, ai setpoint o alle regole di accensione e spegnimento.
 
 ## 0.5.2
