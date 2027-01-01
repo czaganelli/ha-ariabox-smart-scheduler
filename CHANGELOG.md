@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+- Accettate salite parziali con almeno 15 minuti di riscaldamento effettivo fino al massimo confermato, per valorizzare cicli brevi con campionamento ogni 5 minuti.
+- Restano obbligatori un aumento di almeno 0,5 °C, la conferma del massimo con una lettura successiva e tre sessioni indipendenti.
+- Restano invariati il riconoscimento delle pause, il raggruppamento delle brevi interruzioni OFF, la priorità delle salite complete e il riutilizzo dello storico.
+- Aggiunti test per salite confermate di 15–25 minuti e per picchi brevi non confermati.
+- Nessuna modifica ai comandi HVAC, ai setpoint, ai calendari o allo storico persistente.
+
 ## 0.5.1
 
 - Apprendimento del riscaldamento per sessioni: unisce brevi interruzioni OFF fino a 42 minuti tra campioni di riscaldamento.
